@@ -60,6 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `run_unit_tests` honours `describe.skip` and `describe.only`, and `only`
+  skips every test not marked, wherever it is. A failing `after_all` is
+  reported, todo tests are not counted as passed, and `before_all` does not
+  run for a block whose tests are all skipped.
 - `try` rethrows an unhandled string error unchanged.
 - A dataclass whose fields all have defaults takes them when called with
   `{}`, which it stored in its first field.

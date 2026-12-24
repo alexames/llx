@@ -500,6 +500,128 @@ describe.each({
   end)
 end)
 
+-- Runs suites registered by `define` on their own, apart from the suites
+-- under test, and answers what happened to each test.
+local function run_apart(define)
+  local before = #test_api.test_suites
+  define()
+  local suites = {}
+  for i = #test_api.test_suites, before + 1, -1 do
+    table.insert(suites, 1, table.remove(test_api.test_suites, i))
+  end
+  local outcomes = {}
+  local function record(outcome)
+    return function(_, name, successful)
+      if outcome == 'ran' and not successful then outcome = 'failed' end
+      table.insert(outcomes, name[#name] .. ' ' .. outcome)
+      if outcome == 'failed' then outcome = 'ran' end
+    end
+  end
+  local failures, count = test_api.run_suites(suites, nil, {
+    prelude = llx.noop, finale = llx.noop, class_preamble = llx.noop,
+    class_conclusion = llx.noop, test_begin = llx.noop,
+    test_end = record('ran'), test_skip = record('skipped'),
+    test_todo = record('todo'),
+  })
+  return table.concat(outcomes, ', '), failures, count
+end
+
+describe('selecting tests', function()
+  it('describe.skip skips the tests and the hooks', function()
+    local hooks = 0
+    expect((run_apart(function()
+      describe.skip('skipped', function()
+        before_all(function() hooks = hooks + 1 end)
+        after_all(function() hooks = hooks + 1 end)
+        it('a', llx.noop)
+        describe('nested', function() it('b', llx.noop) end)
+      end)
+      describe('other', function() it('c', llx.noop) end)
+    end))).to.be_equal_to('a skipped, b skipped, c ran')
+    expect(hooks).to.be_equal_to(0)
+  end)
+
+  it('describe.only skips everything else', function()
+    expect((run_apart(function()
+      describe('other', function() it('a', llx.noop) end)
+      describe('outer', function()
+        it('b', llx.noop)
+        describe.only('selected', function() it('c', llx.noop) end)
+      end)
+    end))).to.be_equal_to('a skipped, b skipped, c ran')
+  end)
+
+  it('it.only skips everything else, however deep it is', function()
+    expect((run_apart(function()
+      describe('other', function() it('a', llx.noop) end)
+      describe.only('outer', function()
+        it('b', llx.noop)
+        describe('nested', function() it.only('c', llx.noop) end)
+      end)
+    end))).to.be_equal_to('a skipped, b skipped, c ran')
+  end)
+end)
+
+describe('suite hooks', function()
+  it('report an error in after_all', function()
+    local outcomes, failures, count = run_apart(function()
+      describe('suite', function()
+        after_all(function() error('boom') end)
+        it('a', llx.noop)
+      end)
+    end)
+    expect(outcomes).to.be_equal_to('a ran, after_all failed')
+    expect(failures).to.be_equal_to(1)
+    expect(count).to.be_equal_to(2)
+  end)
+
+  it('fail every test when before_all raises', function()
+    local outcomes, failures = run_apart(function()
+      describe('suite', function()
+        before_all(function() error('boom') end)
+        it('a', llx.noop)
+        describe('nested', function() it('b', llx.noop) end)
+      end)
+    end)
+    expect(outcomes).to.be_equal_to('a failed, b failed')
+    expect(failures).to.be_equal_to(2)
+  end)
+
+  it('run once each, in order', function()
+    local log = {}
+    local function note(name)
+      return function() table.insert(log, name) end
+    end
+    run_apart(function()
+      describe('outer', function()
+        before_all(note('+outer'))
+        after_all(note('-outer'))
+        describe('inner', function()
+          before_all(note('+inner'))
+          after_all(note('-inner'))
+          it('a', note('a'))
+          it('b', note('b'))
+        end)
+      end)
+    end)
+    expect(table.concat(log, ' '))
+      .to.be_equal_to('+outer +inner a b -inner -outer')
+  end)
+end)
+
+describe('small unit fixes', function()
+  it('listwise accepts empty lists', function()
+    expect(matchers_mod.listwise(matchers_mod.equals, {})({}).pass)
+      .to.be_true()
+  end)
+
+  it('it.each names a false case', function()
+    expect((run_apart(function()
+      describe('each', function() it.each({{false}})('is %s', llx.noop) end)
+    end))).to.be_equal_to('is false ran')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

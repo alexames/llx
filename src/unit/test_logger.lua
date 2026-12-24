@@ -272,6 +272,7 @@ local HierarchicalLogger = class 'HierarchicalLogger' {
       current_hierarchical_logger.total_failed = 0
       current_hierarchical_logger.total_tests = 0
       current_hierarchical_logger.total_skipped = 0
+      current_hierarchical_logger.total_todo = 0
     end
   end;
 
@@ -452,7 +453,7 @@ local HierarchicalLogger = class 'HierarchicalLogger' {
     printf('Tests:       %s%d %s%s%s, %d total',
            color(summary_color),
            all_passed
-             and total_test_count - skipped_count
+             and total_test_count - skipped_count - todo_count
              or total_failure_count,
            all_passed and 'passed' or 'failed',
            skipped_str,

@@ -214,7 +214,8 @@ end
 local function listwise(predicate_generator, expected)
   return function(actual)
     local result = true
-    local msg
+    -- Kept when there is nothing to compare.
+    local msg = 'match'
     local act_list, exp_list = {}, {}
     local largest_len = math.max(compat.len(actual), compat.len(expected))
     for i=1, largest_len do
@@ -259,7 +260,8 @@ end
 local function tablewise(predicate_generator, expected)
   return function(actual)
     local result = true
-    local msg
+    -- Kept when there is nothing to compare.
+    local msg = 'match'
     local keys = collect_keys({}, actual, expected)
     for k in compat.pairs(keys) do
       local predicate = predicate_generator(expected[k])
