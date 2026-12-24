@@ -77,6 +77,22 @@ describe('bytecode reader (lua55)', function()
     local proto, meta = bcode.read_bytes(bytes)
     expect(proto.flag & 1).to.be_equal_to(1)
   end)
+
+  it('reads boolean and integer constants', function()
+    local bytes = string.dump(function()
+      return {yes = true, no = false, small = -12345678901, big = 1 << 62}
+    end)
+    local proto = bcode.read_bytes(bytes)
+    local seen = {}
+    for i = 1, 8 do
+      if proto.k[i] ~= nil then seen[proto.k[i]] = true end
+    end
+    expect(seen[true]).to.be_true()
+    expect(seen[false]).to.be_true()
+    expect(seen[-12345678901]).to.be_true()
+    expect(seen[1 << 62]).to.be_true()
+  end)
+
   it('reads line info that needs absolute entries, and what follows',
     function()
       -- An absolute entry is written at least every 128 instructions.

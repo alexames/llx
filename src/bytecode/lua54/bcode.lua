@@ -68,11 +68,13 @@ local function load_constants(proto, meta, stream)
     elseif typetag == typetags.vsrtstr.value
            or typetag == typetags.vlngstr.value then
       k[i] = load_string(proto, meta, stream)
+    elseif typetag == typetags.vtrue.value then
+      k[i] = true
+    elseif typetag == typetags.vfalse.value then
+      k[i] = false
     else
-      assert(typetags[typetag] == typetags.tnil
-             or typetags[typetag] == typetags.vtrue
-             or typetags[typetag] == typetags.vfalse,
-             string.format('typetag was %s (0x%X)', typetags[typetag], typetag))
+      assert(typetag == typetags.tnil.value,
+             string.format('unknown constant type tag 0x%X', typetag))
     end
   end
 end
