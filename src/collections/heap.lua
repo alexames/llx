@@ -159,6 +159,17 @@ Heap = class 'Heap' {
     end
     return true
   end,
+
+  __hash = function(self, result)
+    local hash = require 'llx.hash'
+    -- Equal heaps can hold their items in different orders, so combine
+    -- the item hashes with a sum.
+    local sum = 0
+    for i = 1, #self._data do
+      sum = (sum + hash.hash(self._data[i])) % 0x100000000
+    end
+    return hash.hash_integer(sum, result)
+  end,
 }
 
 --- Returns the n largest items from a sequence using a heap.

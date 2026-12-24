@@ -153,7 +153,10 @@ Counter = class 'Counter' {
     -- order is deterministic across runs without requiring a
     -- total order on user keys.
     local keys = {}
-    for k in compat.pairs(self._counts) do keys[#keys + 1] = k end
+    for k, count in compat.pairs(self._counts) do
+      -- A zero count equals an absent one.
+      if count ~= 0 then keys[#keys + 1] = k end
+    end
     table.sort(keys, function(a, b)
       return hash.hash(a) < hash.hash(b)
     end)

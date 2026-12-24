@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `hash` accepts a table with both `true` and `false` keys, `Heap` has a
+  `__hash`, and equal `Counter`s hash alike.
 - A schema's `required` fields are checked whether or not `properties`
   describes them, `prefix_items` works without `items`, and an invalid
   list item is reported rather than raising an unrelated error.

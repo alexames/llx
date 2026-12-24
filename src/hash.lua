@@ -65,7 +65,7 @@ local function get_ordered_keys(value)
           'cannot hash table with %s key', key_type)))
     end
   end
-  table.sort(boolean_keys)
+  table.sort(boolean_keys, function(a, b) return b and not a end)
   table.sort(number_keys)
   table.sort(string_keys)
   table.sort(table_keys, function(a, b)
