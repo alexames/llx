@@ -176,7 +176,7 @@ end
 -- Yields numbers starting from start, incrementing by step each time.
 -- @param start Starting value (default: 1)
 -- @param step Increment value (default: 1)
--- @return Iterator function
+-- @return Iterator function yielding (number, number) pairs
 -- @usage
 -- local counter = count(10, 5)
 -- print(counter())  -- 10
@@ -188,7 +188,7 @@ function count(start, step)
   local value = start - step
   return function()
     value = value + step
-    return value
+    return value, value
   end
 end
 
@@ -256,20 +256,22 @@ function accumulate(sequence, lambda, initial_value)
   local result = List{}
   local index = 0
   local previous
+  local control = nil
 
   if initial_value ~= nil then
     index = 1
     result[1] = initial_value
     previous = initial_value
   else
-    local ctrl, first = sequence()
-    if ctrl == nil then return result end
+    local first
+    control, first = sequence()
+    if control == nil then return result end
     index = 1
     result[1] = first
     previous = first
   end
 
-  for _, v in sequence, nil, initial_value and nil or 1 do
+  for _, v in sequence, nil, control do
     index = index + 1
     previous = lambda(previous, v)
     result[index] = previous
@@ -623,7 +625,9 @@ function tee(sequence, n)
 end
 
 --- Zips sequences together, filling missing values with fillvalue.
--- Unlike zip, continues until ALL sequences are exhausted.
+-- Unlike zip, continues until ALL sequences are exhausted. Without a fill
+-- value, a `for` loop ends early if the first sequence is the shorter, as
+-- it does whenever its first variable is nil.
 -- @param ... Multiple sequences, optionally ending with a fillvalue
 -- @return Iterator over tuples
 -- @usage
@@ -631,11 +635,12 @@ end
 --   print(a, b)  -- (1, 4), (2, 5), (3, 0)
 -- end
 function zip_longest(...)
-  local sequences = {...}
+  local sequences = compat.pack(...)
+  local n = sequences.n
   local fillvalue = nil
-  if #sequences > 0 and type(sequences[#sequences]) ~= 'function' then
-    fillvalue = sequences[#sequences]
-    sequences = {compat.unpack(sequences, 1, #sequences - 1)}
+  if n > 0 and not core.is_callable(sequences[n]) then
+    fillvalue = sequences[n]
+    n = n - 1
   end
 
   local controls = {}
@@ -645,7 +650,7 @@ function zip_longest(...)
     local result = {}
     local all_done = true
 
-    for i = 1, #sequences do
+    for i = 1, n do
       if not done[i] then
         local ctrl, value = sequences[i](nil, controls[i])
         if ctrl ~= nil then
@@ -665,7 +670,7 @@ function zip_longest(...)
       return nil
     end
 
-    return unpack(result)
+    return unpack(result, 1, n)
   end
 end
 
@@ -926,6 +931,7 @@ function cartesian_product(...)
   local control = {}
   for i=1, #sequences do
     state[i] = map(noop, sequences[i])
+    if #state[i] == 0 then return function() return nil end end
     control[i] = 1
   end
   control[#control] = 0
@@ -1469,7 +1475,12 @@ end
 function flatten_deep(sequence, depth)
   local result = List{}
   local function helper(seq, d)
-    for _, v in seq do
+    -- A nested table may be a plain list, which is not an iterator.
+    local iterator, state, control = seq, nil, nil
+    if not core.is_callable(seq) then
+      iterator, state, control = compat.ipairs(seq)
+    end
+    for _, v in iterator, state, control do
       if type(v) == 'table' and (d == nil or d > 0) then
         helper(v, d and d - 1 or nil)
       else
@@ -1652,7 +1663,7 @@ function juxt(...)
   return function(...)
     local result = List{}
     for i = 1, fns.n do
-      result:insert(fns[i](...))
+      result:insert((fns[i](...)))
     end
     return result
   end
@@ -1809,7 +1820,7 @@ end
 --- Reduces a sequence from the right.
 -- @param sequence Input iterator or list
 -- @param f Binary function (accumulator, value) -> new accumulator
--- @param init Initial accumulator value
+-- @param init Initial accumulator value (default: the last element)
 -- @return The final accumulated value
 function reduce_right(sequence, f, init)
   local elements = List{}
@@ -1820,7 +1831,12 @@ function reduce_right(sequence, f, init)
     error('reduce_right of empty sequence with no initial value', 2)
   end
   local acc = init
-  for i = #elements, 1, -1 do
+  local last = #elements
+  if init == nil then
+    acc = elements[last]
+    last = last - 1
+  end
+  for i = last, 1, -1 do
     acc = f(acc, elements[i])
   end
   return acc
@@ -1850,7 +1866,7 @@ function zip_with(f, ...)
     for j = 1, #sequences do
       args[j] = sequences[j][i]
     end
-    result:insert(f(compat.unpack(args)))
+    result:insert((f(compat.unpack(args, 1, #sequences))))
   end
   return result
 end

@@ -58,6 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `functional`: `cartesian_product` of an empty sequence is empty;
+  `zip_longest` accepts a trailing `List`; `reduce_right` works without an
+  initial value; `accumulate` with one no longer skips a `List`'s first
+  element; `flatten_deep` accepts plain tables; `count` gives a `for` loop
+  its value; `juxt` and `zip_with` keep one value per call.
 - `functional.slice` with a step stops at `stop` and yields the last
   element.
 - `repr` brackets reserved words used as keys and marks a cycle as
