@@ -128,7 +128,8 @@ function Table:deepcopy(destination)
   local visited = {}
 
   local function deepcopy_helper(src, dst)
-    if type(src) ~= 'table' then
+    -- A class is a type, not data: its proxy is its own metatable.
+    if type(src) ~= 'table' or rawequal(getmetatable(src), src) then
       return src
     end
 
@@ -139,23 +140,16 @@ function Table:deepcopy(destination)
 
     visited[src] = dst
 
-    -- Preserve metatable so typed objects retain their type after deep copy.
-    local mt = getmetatable(src)
-    if mt then
-      setmetatable(dst, mt)
+    -- Copy the raw fields, not what __pairs presents, and past any
+    -- __newindex.
+    for k, v in next, src do
+      rawset(dst, k, deepcopy_helper(v, {}))
     end
 
-    for k, v in compat.pairs(src) do
-      if type(v) == 'table' then
-        if visited[v] then
-          dst[k] = visited[v]
-        else
-          dst[k] = {}
-          deepcopy_helper(v, dst[k])
-        end
-      else
-        dst[k] = v
-      end
+    -- Preserve metatable so typed objects retain their type after deep copy.
+    local mt = compat.raw_getmetatable(src)
+    if mt then
+      setmetatable(dst, mt)
     end
 
     return dst

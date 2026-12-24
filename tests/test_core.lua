@@ -450,6 +450,63 @@ describe('range_inclusive', function()
   end)
 end)
 
+describe('clone of an object', function()
+  it('keeps its methods', function()
+    local list = llx.clone(llx.List{1, 2})
+    list:insert(3)
+    expect(tostring(list)).to.be_equal_to('List{1, 2, 3}')
+  end)
+
+  it('does not share the contents of a collection', function()
+    local originals = {
+      llx.Set{1}, llx.Deque{1}, llx.Heap{1}, llx.Counter{1},
+      llx.OrderedDict{{1, 1}},
+    }
+    local change = {
+      function(c) c:insert(2) end,
+      function(c) c:push(2) end,
+      function(c) c:push(2) end,
+      function(c) c:increment(2) end,
+      function(c) c:set(2, 2) end,
+    }
+    for i, original in ipairs(originals) do
+      local before = tostring(original)
+      local copy = llx.clone(original)
+      expect(tostring(copy)).to.be_equal_to(before)
+      change[i](copy)
+      expect(tostring(original)).to.be_equal_to(before)
+      expect(tostring(copy)).to_not.be_equal_to(before)
+    end
+    local defaults = llx.DefaultDict(function() return 0 end)
+    llx.clone(defaults):set('a', 1)
+    expect(defaults:contains('a')).to.be_false()
+  end)
+
+  it('returns a class unchanged', function()
+    expect(rawequal(llx.clone(llx.List), llx.List)).to.be_true()
+  end)
+end)
+
+describe('deepcopy of an object', function()
+  it('keeps the methods of objects at every depth', function()
+    local copy = llx.Table.deepcopy{
+      list = llx.List{llx.Set{1}}, type = llx.List,
+    }
+    copy.list[1]:insert(2)
+    expect(copy.list[1]:len()).to.be_equal_to(2)
+    expect(copy.list:first():contains(1)).to.be_true()
+    expect(rawequal(copy.type, llx.List)).to.be_true()
+  end)
+
+  it('keeps cycles', function()
+    local original = {}
+    original.self = original
+    local copy = llx.Table.deepcopy(original)
+    expect(rawequal(copy.self, copy)).to.be_true()
+    expect(rawequal(copy, original)).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

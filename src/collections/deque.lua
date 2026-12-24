@@ -108,6 +108,14 @@ Deque = class 'Deque' {
     return self._storage[self._first + index - 1]
   end,
 
+  __clone = function(self, copy)
+    local contents = {}
+    for k, v in compat.pairs(rawget(self, '_storage')) do
+      contents[k] = v
+    end
+    rawset(copy, '_storage', contents)
+  end,
+
   __len = function(self)
     return self._last - self._first + 1
   end,

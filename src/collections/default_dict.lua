@@ -78,6 +78,14 @@ DefaultDict = class 'DefaultDict' {
     return self
   end,
 
+  __clone = function(self, copy)
+    local contents = {}
+    for k, v in compat.pairs(rawget(self, '_data')) do
+      contents[k] = v
+    end
+    rawset(copy, '_data', contents)
+  end,
+
   __len = function(self)
     local n = 0
     for _ in compat.pairs(self._data) do n = n + 1 end

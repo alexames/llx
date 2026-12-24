@@ -142,6 +142,15 @@ OrderedDict = class 'OrderedDict' {
     return self
   end,
 
+  __clone = function(self, copy)
+    OrderedDict.__init(copy)
+    local node = self._first
+    while node do
+      copy:set(node.key, node.value)
+      node = node.next_
+    end
+  end,
+
   __len = function(self) return self._size end,
 
   __pairs = function(self)

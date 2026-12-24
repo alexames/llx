@@ -121,6 +121,14 @@ Counter = class 'Counter' {
     return result
   end,
 
+  __clone = function(self, copy)
+    local contents = {}
+    for k, v in compat.pairs(rawget(self, '_counts')) do
+      contents[k] = v
+    end
+    rawset(copy, '_counts', contents)
+  end,
+
   __len = function(self)
     local n = 0
     for _ in compat.pairs(self._counts) do n = n + 1 end

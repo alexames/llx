@@ -223,16 +223,24 @@ function is_boolean(v) return type(v) == 'boolean' end
 function is_nil(v) return v == nil end
 
 --- Shallow-clones a value.
--- Tables are shallow-copied; non-table values are returned unchanged.
+-- Tables are shallow-copied and keep their metatable; non-table values
+-- and classes are returned unchanged. An object that keeps its contents
+-- in an inner table defines a `__clone(self, copy)` metafield, which
+-- receives the shallow copy and replaces what the two must not share.
 -- @param v The value to clone
 -- @return A shallow copy of v
 function clone(v)
   if type(v) ~= 'table' then return v end
+  if rawequal(getmetatable(v), v) then return v end
+  -- The raw fields, not what __pairs presents.
   local copy = {}
-  for k, val in compat.pairs(v) do
+  for k, val in next, v do
     copy[k] = val
   end
-  return setmetatable(copy, getmetatable(v))
+  setmetatable(copy, compat.raw_getmetatable(v))
+  local __clone = getmetafield(v, '__clone')
+  if __clone then __clone(v, copy) end
+  return copy
 end
 
 --- Calls a function n times, collecting results into a List.

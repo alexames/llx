@@ -121,6 +121,14 @@ Heap = class 'Heap' {
     return result
   end,
 
+  __clone = function(self, copy)
+    local contents = {}
+    for k, v in compat.pairs(rawget(self, '_data')) do
+      contents[k] = v
+    end
+    rawset(copy, '_data', contents)
+  end,
+
   __len = function(self)
     return #self._data
   end,

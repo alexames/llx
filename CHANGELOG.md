@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `clone` and `Table.deepcopy` of an object keep its methods, and a cloned
+  collection no longer shares its contents with the original. A class can
+  define `__clone` to copy its own inner tables.
 - A property declared on a subclass no longer appears on its base class,
   a class whose bases have no properties can declare one, a getter may
   return false, and assigning to a read-only property says so.
