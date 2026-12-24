@@ -65,8 +65,8 @@ local table_instance_metatable = {
 
   __call = function(self, state, control)
     control = next(self, control)
-    local value = self[control]
-    return value and control, value
+    if control == nil then return nil end
+    return control, self[control]
   end,
 }
 

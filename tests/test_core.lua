@@ -507,6 +507,34 @@ describe('deepcopy of an object', function()
   end)
 end)
 
+describe('core helper edge cases', function()
+  it('values follows __pairs', function()
+    local seen = {}
+    for v in llx.values(llx.OrderedDict{{'a', 1}, {'b', 2}}) do
+      seen[#seen + 1] = v
+    end
+    expect(seen[1]).to.be_equal_to(1)
+    expect(seen[2]).to.be_equal_to(2)
+    expect(#seen).to.be_equal_to(2)
+  end)
+
+  it('times keeps one value per call', function()
+    local list = llx.times(2, function(i) return i, 'extra' end)
+    expect(tostring(list)).to.be_equal_to('List{1, 2}')
+    expect(#llx.times(2, function() end)).to.be_equal_to(0)
+  end)
+
+  it('is_callable answers a boolean', function()
+    expect(llx.is_callable({})).to.be_equal_to(false)
+  end)
+
+  it('a Table iterates past false', function()
+    local n = 0
+    for _ in llx.Table{false, 1} do n = n + 1 end
+    expect(n).to.be_equal_to(2)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

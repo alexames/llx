@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `values` follows `__pairs`, `times` keeps one value per call,
+  `is_callable` always answers a boolean, `main_file` answers false where
+  `arg` is not set, and iterating a `Table` continues past false.
 - `clone` and `Table.deepcopy` of an object keep its methods, and a cloned
   collection no longer shares its contents with the original. A class can
   define `__clone` to copy its own inner tables.

@@ -35,7 +35,7 @@ function is_callable(v)
   if type(v) == 'function' then return true end
   if type(v) ~= 'table' and type(v) ~= 'userdata' then return false end
   local metafield = getmetafield(v, '__call')
-  return metafield and type(metafield) == 'function'
+  return type(metafield) == 'function'
 end
 
 --- Prints a formatted string.
@@ -64,7 +64,10 @@ end
 --   run_tests()
 -- end
 function main_file(level)
-  return script_path((level or 1) + 1) == arg[0]
+  -- Only the standalone interpreter sets `arg`.
+  local arguments = compat.optional_global(function() return arg end)
+  return type(arguments) == 'table'
+      and script_path((level or 1) + 1) == arguments[0]
 end
 
 --- Normalizes metamethod arguments for commutative operations.
@@ -93,10 +96,10 @@ end
 -- @return Iterator function
 -- @usage for v in values(t) do print(v) end
 function values(t)
-  local k = nil
+  local iterator, state, k = compat.pairs(t)
   return function()
     local v
-    k, v = next(t, k)
+    k, v = iterator(state, k)
     return v
   end
 end
@@ -251,7 +254,7 @@ function times(n, f)
   local List = require('llx.types.list').List
   local result = List{}
   for i = 1, n do
-    result:insert(f(i))
+    result:insert((f(i)))
   end
   return result
 end
