@@ -27,6 +27,8 @@
 -- @module llx.seq
 
 local class_module = require 'llx.class'
+local compat = require 'llx.compat'
+local core = require 'llx.core'
 local environment = require 'llx.environment'
 
 local _ENV, _M = environment.create_module_environment()
@@ -50,12 +52,13 @@ local function to_iterator(source)
     end
   end
 
-  if type(source) == 'function' then return advancing(source) end
+  -- A function, or a callable table (e.g. List, Deque).
+  if core.is_callable(source) then return advancing(source) end
   if type(source) == 'table' then
-    local mt = getmetatable(source)
-    if mt and type(mt.__call) == 'function' then
-      -- Callable table (e.g. List, Deque).
-      return advancing(source)
+    if compat.raw_getmetatable(source) ~= nil and source[1] == nil
+        and compat.len(source) > 0 then
+      -- A map such as Counter or OrderedDict, which has no first element.
+      error('Seq: not a sequence: ' .. tostring(source), 3)
     end
     -- Plain sequence-shaped table: iterate via ipairs.
     local i = 0

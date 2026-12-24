@@ -8,26 +8,40 @@
 
 local compat = require 'llx.compat'
 local class = require 'llx.class' . class
+local core = require 'llx.core'
 local environment = require 'llx.environment'
+local isinstance = require 'llx.isinstance' . isinstance
 
 local _ENV, _M = environment.create_module_environment()
+
+-- Whether a table is a sequence of items to count, rather than a map from
+-- items to counts: it has an element 1 and, unless it is an object with
+-- fields of its own, no keys but whole numbers.
+local function is_sequence(source)
+  if source[1] == nil then return false end
+  if compat.raw_getmetatable(source) ~= nil then return true end
+  for k in next, source do
+    if type(k) ~= 'number' or k % 1 ~= 0 then return false end
+  end
+  return true
+end
 
 Counter = class 'Counter' {
   __init = function(self, source)
     rawset(self, '_counts', {})
     if source == nil then return end
     local counts = self._counts
-    if type(source) == 'function' then
+    if isinstance(source, Counter) then
+      for k, v in next, source._counts do
+        counts[k] = v
+      end
+    elseif core.is_callable(source) then
       -- Iterator: count each yielded value.
       for _, v in source do
         counts[v] = (counts[v] or 0) + 1
       end
     elseif type(source) == 'table' then
-      -- Either a sequence (treated as items to count) or a map
-      -- (treated as key->count pairs). Heuristic: if [1] is set
-      -- and there are no non-integer keys, treat as a sequence.
-      local is_sequence = source[1] ~= nil
-      if is_sequence then
+      if is_sequence(source) then
         for _, k in compat.ipairs(source) do
           counts[k] = (counts[k] or 0) + 1
         end
@@ -88,6 +102,7 @@ Counter = class 'Counter' {
     end
     table.sort(items, function(a, b) return a[2] > b[2] end)
     if n then
+      n = math.max(n, 0)
       while #items > n do items[#items] = nil end
     end
     return items
@@ -150,22 +165,16 @@ Counter = class 'Counter' {
 
   __hash = function(self, result)
     local hash = require 'llx.hash'
-    -- Hash by sorted key list. Sort keys by their hash so the
-    -- order is deterministic across runs without requiring a
-    -- total order on user keys.
-    local keys = {}
+    -- Entries come in no particular order, so combine their hashes with a
+    -- sum.
+    local sum = 0
     for k, count in compat.pairs(self._counts) do
       -- A zero count equals an absent one.
-      if count ~= 0 then keys[#keys + 1] = k end
+      if count ~= 0 then
+        sum = (sum + hash.hash_value(count, hash.hash(k))) % 0x100000000
+      end
     end
-    table.sort(keys, function(a, b)
-      return hash.hash(a) < hash.hash(b)
-    end)
-    for _, k in ipairs(keys) do
-      result = hash.hash_value(k, result)
-      result = hash.hash_value(self._counts[k], result)
-    end
-    return result
+    return hash.hash_integer(sum, result)
   end,
 
   __tostring = function(self)

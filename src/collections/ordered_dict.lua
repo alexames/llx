@@ -12,6 +12,7 @@
 local compat = require 'llx.compat'
 local class = require 'llx.class' . class
 local environment = require 'llx.environment'
+local isinstance = require 'llx.isinstance' . isinstance
 
 local _ENV, _M = environment.create_module_environment()
 
@@ -22,7 +23,11 @@ OrderedDict = class 'OrderedDict' {
     rawset(self, '_last', nil)
     rawset(self, '_size', 0)
     if source == nil then return end
-    if type(source) == 'function' then
+    if isinstance(source, OrderedDict) then
+      for k, v in compat.pairs(source) do
+        self:set(k, v)
+      end
+    elseif type(source) == 'function' then
       for k, v in source do
         self:set(k, v)
       end
@@ -45,13 +50,14 @@ OrderedDict = class 'OrderedDict' {
       return self
     end
     node = {key = key, value = value, prev = self._last, next_ = nil}
+    -- First, as it raises for a key no table can hold (nil or NaN).
+    self._index[key] = node
     if self._last then
       self._last.next_ = node
     else
       self._first = node
     end
     self._last = node
-    self._index[key] = node
     self._size = self._size + 1
     return self
   end,
@@ -75,6 +81,8 @@ OrderedDict = class 'OrderedDict' {
     else
       self._last = node.prev
     end
+    -- Seen by an iteration that was to visit this node next.
+    node.deleted = true
     self._index[key] = nil
     self._size = self._size - 1
     return true
@@ -116,6 +124,9 @@ OrderedDict = class 'OrderedDict' {
   end,
 
   clear = function(self)
+    for _, node in next, self._index do
+      node.deleted = true
+    end
     self._index = {}
     self._first = nil
     self._last = nil
@@ -152,9 +163,11 @@ OrderedDict = class 'OrderedDict' {
 
   __len = function(self) return self._size end,
 
+  -- Entries may be deleted during the iteration, as with next().
   __pairs = function(self)
     local node = self._first
     return function()
+      while node and node.deleted do node = node.next_ end
       if node == nil then return nil end
       local k, v = node.key, node.value
       node = node.next_
@@ -170,7 +183,10 @@ OrderedDict = class 'OrderedDict' {
     local n1 = self._first
     local n2 = other._first
     while n1 do
-      if n1.key ~= n2.key or n1.value ~= n2.value then return false end
+      if not compat.equals(n1.key, n2.key)
+          or not compat.equals(n1.value, n2.value) then
+        return false
+      end
       n1 = n1.next_
       n2 = n2.next_
     end

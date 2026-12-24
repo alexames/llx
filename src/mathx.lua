@@ -32,11 +32,15 @@ end
 function round(x, precision)
   precision = precision or 0
   local mult = 10 ^ precision
-  if x >= 0 then
-    return math.floor(x * mult + 0.5) / mult
-  else
-    return math.ceil(x * mult - 0.5) / mult
-  end
+  local scaled = math.abs(x) * mult
+  -- From 2^52 on a float has no fraction left to round. This also covers
+  -- infinities, and precisions too large to scale by.
+  if precision >= 0 and not (scaled < 2 ^ 52) then return x end
+  local whole = math.floor(scaled)
+  -- Adding 0.5 before the floor would round 0.49999999999999994 up.
+  if scaled - whole >= 0.5 then whole = whole + 1 end
+  if x < 0 then whole = -whole end
+  return whole / mult
 end
 
 --- Returns the sign of a number.
@@ -66,7 +70,8 @@ end
 function mean(sequence)
   local n = compat.len(sequence)
   assert(n > 0, 'mean: sequence must be non-empty')
-  local sum = 0
+  -- A float, so that a sum of large integers cannot wrap around.
+  local sum = 0.0
   for i = 1, n do
     sum = sum + sequence[i]
   end
@@ -89,7 +94,7 @@ function median(sequence)
   if n % 2 == 1 then
     return sorted[(n + 1) / 2]
   else
-    return (sorted[n / 2] + sorted[n / 2 + 1]) / 2
+    return (0.0 + sorted[n / 2] + sorted[n / 2 + 1]) / 2
   end
 end
 
@@ -99,6 +104,7 @@ end
 -- @param b Second integer
 -- @return The GCD
 function gcd(a, b)
+  assert(a % 1 == 0 and b % 1 == 0, 'gcd: arguments must be integers')
   a, b = math.abs(a), math.abs(b)
   while b ~= 0 do
     a, b = b, a % b
@@ -157,9 +163,15 @@ end
 -- @param b Divisor
 -- @return quotient, remainder
 function divmod(a, b)
-  local q = compat.floordiv(a, b)
-  local r = a - q * b
-  return q, r
+  -- Before Lua 5.3, `%` loses the remainder of a quotient too large to be
+  -- exact, and gives NaN for an infinite divisor.
+  if is_inf(b) and not is_inf(a) and a == a then
+    if a == 0 or (a < 0) == (b < 0) then return 0, a end
+    return -1, b
+  end
+  local r = math.fmod(a, b)
+  if r ~= 0 and (r < 0) ~= (b < 0) then r = r + b end
+  return compat.floordiv(a, b), r
 end
 
 --- Returns the most common value in a sequence.
@@ -256,8 +268,10 @@ end
 -- @return The wrapped value
 function wrap_around(x, lo, hi)
   assert(hi > lo, 'wrap_around: hi must be > lo')
-  local range = hi - lo
-  return lo + (x - lo) % range
+  local wrapped = lo + (x - lo) % (hi - lo)
+  -- Rounding can carry a value just below lo up to hi itself.
+  if wrapped >= hi then return lo end
+  return wrapped
 end
 
 --- Computes the inverse of linear interpolation.

@@ -280,6 +280,23 @@ describe('Seq over a source that keeps no position', function()
   end)
 end)
 
+describe('Seq sources', function()
+  it('reads the elements of a Set and a Heap', function()
+    expect(Seq(llx.Set{3}):collect()).to.be_equal_to(llx.List{3})
+    expect(Seq(llx.Heap{1, 2}):sum()).to.be_equal_to(3)
+  end)
+
+  it('rejects a map rather than reading it as empty', function()
+    expect(function() Seq(llx.Counter{'a'}) end).to.throw()
+    expect(function() Seq(llx.OrderedDict{{'a', 1}}) end).to.throw()
+  end)
+
+  it('accepts a table with a protected metatable', function()
+    local source = setmetatable({1, 2}, {__metatable = true})
+    expect(Seq(source):sum()).to.be_equal_to(3)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

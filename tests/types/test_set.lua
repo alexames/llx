@@ -361,6 +361,18 @@ describe('Set', function()
   end)
 end)
 
+describe('Set iteration', function()
+  it('builds a Set from any iterator, and a List from a Set', function()
+    local s = Set(Set{5, 6})
+    expect(compat.len(s)).to.be_equal_to(2)
+    expect(s[5]).to.be_true()
+    expect(llx.List(Set{7})).to.be_equal_to(llx.List{7})
+    local seen = {}
+    for element in Set{false, 1} do seen[element] = true end
+    expect(seen).to.match_table({[false] = true, [1] = true})
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

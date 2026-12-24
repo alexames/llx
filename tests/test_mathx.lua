@@ -1,5 +1,6 @@
 -- Copyright 2024 Alexander Ames <Alexander.Ames@gmail.com>
 
+local compat = require 'llx.compat'
 local unit = require 'llx.unit'
 local llx = require 'llx'
 
@@ -457,6 +458,56 @@ describe('mathx', function()
       local result = llx.mathx.quantile({1, 2, 3, 4}, 0.25)
       expect(result).to.be_equal_to(1.75)
     end)
+  end)
+end)
+
+describe('mathx numeric limits', function()
+  local m = llx.mathx
+
+  it('rounds numbers with no fraction to themselves', function()
+    expect(m.round(1e300, 10)).to.be_equal_to(1e300)
+    expect(m.round(1.5, 400)).to.be_equal_to(1.5)
+    expect(m.round(4503599627370497)).to.be_equal_to(4503599627370497)
+    expect(m.round(math.huge)).to.be_equal_to(math.huge)
+  end)
+
+  it('rounds the largest number below a half down', function()
+    expect(m.round(0.49999999999999994)).to.be_equal_to(0)
+    expect(m.round(0.5)).to.be_equal_to(1)
+    expect(m.round(-2.5)).to.be_equal_to(-3)
+    expect(m.round(1234, -2)).to.be_equal_to(1200)
+  end)
+
+  it('keeps wrap_around below its upper bound', function()
+    expect(m.wrap_around(-1e-20, 0, 360)).to.be_equal_to(0)
+  end)
+
+  it('divides by infinity and by very small numbers', function()
+    local q, r = m.divmod(5, math.huge)
+    expect(q).to.be_equal_to(0)
+    expect(r).to.be_equal_to(5)
+    q, r = m.divmod(-5, math.huge)
+    expect(q).to.be_equal_to(-1)
+    expect(r).to.be_equal_to(math.huge)
+    q, r = m.divmod(1e17, 0.3)
+    expect(r >= 0 and r < 0.3).to.be_true()
+    q, r = m.divmod(-7, 3)
+    expect(q).to.be_equal_to(-3)
+    expect(r).to.be_equal_to(2)
+  end)
+
+  it('raises for a gcd that would never end', function()
+    expect(function() m.gcd(math.huge, 2) end)
+      .to.throw('gcd: arguments must be integers')
+    expect(function() m.gcd(0 / 0, 2) end)
+      .to.throw('gcd: arguments must be integers')
+  end)
+
+  it('averages the largest integers without wrapping', function()
+    local top = compat.has_integer_subtype
+        and tonumber('9223372036854775807') or 2 ^ 53
+    expect(m.mean{top, top} > 0).to.be_true()
+    expect(m.median{top, top} > 0).to.be_true()
   end)
 end)
 

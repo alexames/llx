@@ -180,6 +180,47 @@ describe('OrderedDict', function()
   end)
 end)
 
+describe('OrderedDict integrity', function()
+  it('is unchanged by a key it rejects', function()
+    local od = OrderedDict{{'a', 1}}
+    expect(pcall(od.set, od, nil, 1)).to.be_false()
+    expect(pcall(od.set, od, 0 / 0, 1)).to.be_false()
+    expect(od:keys()).to.match_table({'a'})
+    od:set('b', 2)
+    expect(od:keys()).to.match_table({'a', 'b'})
+  end)
+
+  it('does not visit an entry deleted during iteration', function()
+    local od = OrderedDict{{'a', 1}, {'b', 2}, {'c', 3}}
+    local seen = {}
+    for k in compat.pairs(od) do
+      seen[#seen + 1] = k
+      od:delete('b')
+    end
+    expect(seen).to.match_table({'a', 'c'})
+  end)
+
+  it('visits nothing more once cleared', function()
+    local od = OrderedDict{{'a', 1}, {'b', 2}}
+    local count = 0
+    for _ in compat.pairs(od) do
+      count = count + 1
+      od:clear()
+    end
+    expect(count).to.be_equal_to(1)
+  end)
+
+  it('copies another OrderedDict', function()
+    local copy = OrderedDict(OrderedDict{{'b', 1}, {'a', 2}})
+    expect(copy:keys()).to.match_table({'b', 'a'})
+  end)
+
+  it('compares values by the rules of Lua 5.3 everywhere', function()
+    expect(OrderedDict{{'a', llx.List{1}}} == OrderedDict{{'a', {1}}})
+      .to.be_true()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
