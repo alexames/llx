@@ -78,7 +78,7 @@ describe('StringViewStringMethodTests', function()
   end)
 
   it('should iterate over matches using gmatch', function()
-    local view = StringView("a1 b2 c3", 1, 7)
+    local view = StringView("a1 b2 c3", 1, 8)
     local iter = view:gmatch("%a%d")
     local out = {}
     for v in iter do table.insert(out, v) end
@@ -159,6 +159,27 @@ describe('StringViewStringMethodTests', function()
     -- must hit the same bucket and resolve via __eq.
     local v2 = StringView("xbcdy", 2, 3)  -- "bcd"
     expect(ht[v2]).to.be_equal_to('first')
+  end)
+end)
+
+describe('StringView methods stay within the view', function()
+  local view = StringView('xxhello worldyy', 3, 11)
+
+  it('for every string method', function()
+    expect(view:upper()).to.be_equal_to('HELLO WORLD')
+    expect(view:sub(2)).to.be_equal_to('ello world')
+    expect(view:sub(-2)).to.be_equal_to('ld')
+    expect(view:rep(2)).to.be_equal_to('hello worldhello world')
+    expect(view:match('%a+$')).to.be_equal_to('world')
+    expect((view:gsub('l', 'L'))).to.be_equal_to('heLLo worLd')
+    expect(select(2, view:gsub('l', 'L'))).to.be_equal_to(3)
+  end)
+
+  it('for find', function()
+    expect(view:find('worldy')).to.be_nil()
+    expect(view:find('world', 1, true)).to.be_equal_to(7)
+    expect(view:find('^hello')).to.be_equal_to(1)
+    expect(select(3, view:find('(w%a+)'))).to.be_equal_to('world')
   end)
 end)
 

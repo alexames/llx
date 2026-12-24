@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `StringView` methods see only the view: `upper`, `sub`, `rep`, `match`,
+  `gsub` and others ran on the whole underlying string.
 - `Seq` over a `List` or a `functional` iterator advances, where its lazy
   operations repeated the first element forever.
 - `memoize` and the `cache` decorator tell apart calls whose arguments
