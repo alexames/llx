@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A schema's `required` fields are checked whether or not `properties`
+  describes them, `prefix_items` works without `items`, and an invalid
+  list item is reported rather than raising an unrelated error.
 - `List:take` and `List:drop` treat a negative count as zero, `List:map`
   keeps one value per call, and `<<`/`>>` rotate by a count larger than
   the length.

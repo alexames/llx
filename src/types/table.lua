@@ -21,29 +21,21 @@ function Table:__isinstance(v)
   return type(v) == 'table'
 end
 
-local function contains(list, value)
-  for i=1, compat.len(list) do
-    local element = list[i]
-    if value == element then
-      return true
-    end
-  end
-  return false
-end
-
 function Table:__validate(schema, path, level, check_field)
   local properties = schema.properties
   local required = schema.required
   local exception_list = {}
+  for i = 1, required and compat.len(required) or 0 do
+    local key = required[i]
+    if self[key] == nil then
+      Table.insert(exception_list,
+                   SchemaMissingFieldException(path, key, level + 1))
+    end
+  end
   if properties then
     for key, property in compat.pairs(properties) do
       local value = self[key]
-      if value == nil then
-        if required and contains(required, key) then
-          Table.insert(exception_list,
-                       SchemaMissingFieldException(path, key, level + 1))
-        end
-      else
+      if value ~= nil then
         Table.insert(path, key)
         local successful, exception =
             check_field(property, value, path, level + 1)
@@ -53,9 +45,9 @@ function Table:__validate(schema, path, level, check_field)
         Table.remove(path)
       end
     end
-    if #exception_list > 0 then
-      return false, ExceptionGroup(exception_list, level + 1)
-    end
+  end
+  if #exception_list > 0 then
+    return false, ExceptionGroup(exception_list, level + 1)
   end
   return true
 end

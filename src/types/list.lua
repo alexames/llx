@@ -3,6 +3,7 @@
 local class = require 'llx.class' . class
 local compat = require 'llx.compat'
 local environment = require 'llx.environment'
+local ExceptionGroup = require 'llx.exceptions.exception_group' . ExceptionGroup
 local is_callable = require 'llx.core' . is_callable
 local String = require 'llx.types.string' . String
 local Table = require 'llx.types.table' . Table
@@ -188,13 +189,14 @@ List = class 'List' : extends(Table) {
   __validate = function(self, schema, path, level, check_field)
     local items = schema.items
     local prefix_items = schema.prefix_items or {}
-    if not items then return true end
+    if not items and not schema.prefix_items then return true end
 
     local exception_list = {}
     for i=1, #self do
       local value = self[i]
       local item_schema = prefix_items[i] or items
       if not item_schema then
+        -- Past the prefix, with no schema for the rest.
         break
       end
       Table.insert(path, i)
