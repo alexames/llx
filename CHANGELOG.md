@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A property declared on a subclass no longer appears on its base class,
+  a class whose bases have no properties can declare one, a getter may
+  return false, and assigning to a read-only property says so.
 - Metamethods are inherited past one generation, are taken from the first
   base that has one rather than the last, and reach existing subclasses
   when added later. A class that inherits a custom `__index` finds its
