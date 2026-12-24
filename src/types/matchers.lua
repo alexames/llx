@@ -3302,6 +3302,9 @@ end
 -- references, e.g. `musica`). The chunk never sees the global environment, so
 -- a type expression can only reach what the seed and `env` grant.
 local function parse(expr, env)
+  if not compat.load then
+    error('matchers.parse: needs load, which this host left out', 2)
+  end
   local String  = require('llx.types.string')  . String
   local Boolean = require('llx.types.boolean') . Boolean
   local base = {

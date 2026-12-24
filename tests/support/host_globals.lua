@@ -88,6 +88,7 @@ end
 --   has no debug library;
 --   `debug_functions` (a list of names) keeps only those functions of
 --   the debug library, also in a sandbox;
+--   `keep` (a list of names) adds globals a sandbox leaves out;
 --   `hide_jit` (boolean) leaves `jit` out of the globals while
 --   `package.loaded.jit` still holds it, as on LuaJIT;
 --   `hide_jit_module` (boolean) leaves it out of package.loaded too;
@@ -113,6 +114,9 @@ function M.new(options)
   end
   for _, name in ipairs(EXTENDED_LIBRARIES) do
     backing[name] = raw_copy(_G[name])
+  end
+  for _, name in ipairs(options.keep or {}) do
+    backing[name] = rawget(_G, name)
   end
   if options.debug_functions then
     backing.debug = {}

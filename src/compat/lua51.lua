@@ -39,7 +39,7 @@ function M.pack(...)
 end
 
 --- Loads a chunk with Lua 5.2's load signature. nil where the host
--- left out `loadstring`, as a sandbox does.
+-- left out both `loadstring` and `load`, as a sandbox does.
 -- @param chunk A string, or a function returning successive pieces.
 -- @param chunkname The name error messages report for the chunk.
 -- @param mode Ignored: Lua 5.1 cannot refuse text or binary chunks.
@@ -47,8 +47,16 @@ end
 -- @return The compiled function, or nil and an error message.
 function M.load(chunk, chunkname, mode, env)
   local loaded, err
-  if type(chunk) == 'string' then
+  if type(chunk) == 'string' and loadstring_function then
     loaded, err = loadstring_function(chunk, chunkname)
+  elseif type(chunk) == 'string' then
+    -- Lua 5.1's load takes only a function that returns the pieces.
+    local piece = chunk
+    loaded, err = load_function(function()
+      local next_piece = piece
+      piece = nil
+      return next_piece
+    end, chunkname or chunk)
   elseif load_function then
     loaded, err = load_function(chunk, chunkname)
   else
@@ -74,7 +82,7 @@ function M.loadfile(path, mode, env)
   return loaded, err
 end
 
-if not loadstring_function then M.load = nil end
+if not (loadstring_function or load_function) then M.load = nil end
 if not loadfile_function then M.loadfile = nil end
 
 --- Makes `env` the environment of a running chunk, which is what

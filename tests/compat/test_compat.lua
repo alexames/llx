@@ -195,6 +195,26 @@ describe('llx.compat under a locked global table', function()
     expect(world_compat.load).to.be_nil()
     expect(world_compat.loadfile).to.be_nil()
   end)
+
+  it('should name the missing loader', function()
+    local loaded, world = require_in_world({sandbox = true}, 'llx')
+    local ok, err = pcall(loaded.tovalue, '1')
+    expect(ok).to.be_false()
+    expect(err).to.contain('tovalue: needs load')
+    ok, err = pcall(world.require('llx.types.matchers').parse, 'Integer')
+    expect(ok).to.be_false()
+    expect(err).to.contain('matchers.parse: needs load')
+  end)
+
+  it('should load strings where only load is left', function()
+    local world_compat =
+        require_in_world({sandbox = true, keep = {'load'}}, 'llx.compat')
+    expect(world_compat.load('return x', '=x', 't', {x = 7})())
+      .to.be_equal_to(7)
+    local chunk, err = world_compat.load('return +')
+    expect(chunk).to.be_nil()
+    expect(type(err)).to.be_equal_to('string')
+  end)
 end)
 
 if llx.main_file() then

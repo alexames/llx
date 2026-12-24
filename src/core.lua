@@ -188,6 +188,9 @@ function noop(...) return ... end
 -- @usage local x = tovalue("1 + 2")  -- returns 3
 function tovalue(s)
   assert(type(s) == 'string', 'tovalue: expected string, got ' .. type(s))
+  if not compat.load then
+    error('tovalue: needs load, which this host left out', 2)
+  end
   local chunk, err = compat.load('return ' .. s)
   if not chunk then
     error('tovalue: invalid expression: ' .. err, 2)
