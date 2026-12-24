@@ -1,6 +1,7 @@
 -- Copyright 2024 Alexander Ames <Alexander.Ames@gmail.com>
 
 local catch = require 'llx.flow_control.catch' . catch
+local compat = require 'llx.compat'
 local environment = require 'llx.environment'
 local getclass = require 'llx.getclass' . getclass
 local is_callable = require 'llx.core' . is_callable
@@ -60,9 +61,9 @@ function find_and_handle_exception(try_block, thrown_exception)
       return type(catcher) == 'table'
          and catcher_matches(thrown_exception, catcher.exception)
     end, 2)
-  local handler = matching_entry and matching_entry.handler
-                  or error
-  handler(thrown_exception)
+  if matching_entry then return matching_entry.handler(thrown_exception) end
+  -- Rethrown as it was: level 0 adds no position to a string.
+  error(thrown_exception, 0)
 end
 
 -- try {
@@ -78,13 +79,26 @@ end
 --   catch(Any, function(e)
 --     -- Handle any other error
 --   end);
+--   finally(function()
+--     -- Runs last, whether or not anything was raised or caught
+--   end);
 -- }
+--
+-- Returns what the body returns or, when an error is caught, what its
+-- handler returns. A `finally` function's own return values are ignored,
+-- and an error it raises replaces any other.
 function try(try_block)
-  local body_function = try_block[1]
-  local successful, thrown_exception = pcall(body_function)
-  if not successful then
-    find_and_handle_exception(try_block, thrown_exception)
+  local results = compat.pack(pcall(try_block[1]))
+  if not results[1] then
+    results = compat.pack(
+      pcall(find_and_handle_exception, try_block, results[2]))
   end
+  for i = 2, #try_block do
+    local clause = try_block[i]
+    if type(clause) == 'table' and clause.finally then clause.finally() end
+  end
+  if not results[1] then error(results[2], 0) end
+  return compat.unpack(results, 2, results.n)
 end
 
 return _M

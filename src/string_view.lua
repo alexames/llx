@@ -1,6 +1,5 @@
 -- Copyright 2024 Alexander Ames <Alexander.Ames@gmail.com>
 
-local compat = require 'llx.compat'
 local class_module = require 'llx.class'
 local environment = require 'llx.environment'
 
@@ -17,7 +16,8 @@ local EXCLUDED_METHODS = {
   char = true,
 }
 
---- StringView: A lightweight non-copying view into a substring
+--- StringView: A lightweight view into a substring. Creating, comparing,
+-- hashing and indexing one do not copy; calling a string method on it does.
 StringView = class 'StringView' {
   -- Constructor
   -- @param self the instance
@@ -105,66 +105,12 @@ StringView = class 'StringView' {
       return nil
     end
 
-    -- Support for string methods like :sub, :find, :match, etc.
+    -- String methods run on the text of the view, so patterns and
+    -- positions cannot reach the rest of the underlying string.
     local str_method = string[key]
     if type(str_method) == "function" then
-      return function(_, ...)
-        local args = { ... }
-
-        -- Special handling for find() - need to adjust
-        -- return values to view space
-        if key == "find" then
-          -- Adjust init parameter if provided
-          if #args > 0 and type(args[1]) == "string" then
-            local pattern = args[1]
-            local init = args[2] or 1
-            local plain = args[3]
-            -- Convert view-relative init to string-relative
-            local str_init = self._start + init - 1
-            local str_end = self._start + self._len - 1
-            -- Search within view bounds
-            local s, e = str_method(self._str, pattern, str_init, plain)
-            if s then
-              -- Convert back to view-relative positions
-              if s >= self._start and s <= str_end then
-                return s - self._start + 1, e and (e - self._start + 1) or nil
-              end
-            end
-            return nil
-          end
-          -- If no init provided, search from start of view
-          local s, e = str_method(self._str, args[1], self._start, args[3])
-          if s then
-            -- Convert back to view-relative positions
-            if s >= self._start and s < self._start + self._len then
-              return s - self._start + 1, e and (e - self._start + 1) or nil
-            end
-          end
-          return nil
-        end
-
-        -- Special handling for reverse() - reverse only the view portion
-        if key == "reverse" then
-          local view_str = self._str:sub(
-            self._start, self._start + self._len - 1)
-          return view_str:reverse()
-        end
-
-        -- Adjust start and end indices (if present) for other methods
-        for i = 1, math.min(2, #args) do
-          if type(args[i]) == "number" then
-            args[i] = self._start + args[i] - 1
-          end
-        end
-
-        local result = str_method(self._str, compat.unpack(args))
-
-        -- If result is a string slice, map it back to view space if possible
-        if type(result) == "string" and str_method == string.sub then
-          return result
-        end
-
-        return result
+      return function(view, ...)
+        return str_method(tostring(view), ...)
       end
     end
   end,

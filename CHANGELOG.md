@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `llx.bytecode.lua53`, a reader for Lua 5.3 chunks, which
+  `llx.bytecode.read_bytes` uses when running on 5.3.
+- `llx.path` understands Windows drive letters, UNC shares and
+  backslashes.
+- `flow_control.finally`, a `try` clause that always runs. `try` returns
+  what its body or the matching handler returns.
+- `rotate_left` and `rotate_right` on `List` and strings: the named form
+  of `<<` and `>>` for Lua versions without those operators.
 - `llx.compat.optional_global(function() return name end)`: a global
   the host may have left out, or nil, also under a global table that
   raises on a missing name. `llx.compat.debug_library` is the debug
@@ -56,6 +64,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `run_unit_tests` honours `describe.skip` and `describe.only`, and `only`
+  skips every test not marked, wherever it is. A failing `after_all` is
+  reported, todo tests are not counted as passed, and `before_all` does not
+  run for a block whose tests are all skipped.
+- `try` rethrows an unhandled string error unchanged.
+- A dataclass whose fields all have defaults takes them when called with
+  `{}`, which it stored in its first field.
+- A checked `method` names the expected and actual types on a mismatch
+  and keeps nil results, and the `coroutine.wrap` decorator passes on the
+  function's return values.
+- `Proxy` can wrap `false`, and `Proxy(t)[1]` reads `t[1]`.
+- `StringView` methods see only the view: `upper`, `sub`, `rep`, `match`,
+  `gsub` and others ran on the whole underlying string.
+- `Seq` over a `List` or a `functional` iterator advances, where its lazy
+  operations repeated the first element forever.
+- `memoize` and the `cache` decorator tell apart calls whose arguments
+  differ in type, count or nils, and keep every return value.
+- `functional`: `cartesian_product` of an empty sequence is empty;
+  `zip_longest` accepts a trailing `List`; `reduce_right` works without an
+  initial value; `accumulate` with one no longer skips a `List`'s first
+  element; `flatten_deep` accepts plain tables; `count` gives a `for` loop
+  its value; `juxt` and `zip_with` keep one value per call.
+- `functional.slice` with a step stops at `stop` and yields the last
+  element.
+- `repr` brackets reserved words used as keys and marks a cycle as
+  `{...}`. `tostringf` writes strings that evaluate to the original,
+  formats functions and collections, and defaults to `styles.minimal`.
+- `split('')` raises and `count('')` returns, where both hung;
+  `truncate` never returns more than the maximum length; and `template`
+  accepts names with underscores.
+- `Integer(3.7)` and `Float(3)` convert their argument rather than raising.
+- Comparing a `Counter`, `DefaultDict`, `Deque`, `Heap` or `Path` with a
+  plain table answers false on Lua 5.3+, where it raised.
+- A `HashTable` answers nil for a missing key with the name of a class
+  field, and compares plain-table keys by content rather than by hash.
+- `hash` accepts a table with both `true` and `false` keys, `Heap` has a
+  `__hash`, and equal `Counter`s hash alike.
+- A schema's `required` fields are checked whether or not `properties`
+  describes them, `prefix_items` works without `items`, and an invalid
+  list item is reported rather than raising an unrelated error.
+- `List:take` and `List:drop` treat a negative count as zero, `List:map`
+  keeps one value per call, and `<<`/`>>` rotate by a count larger than
+  the length.
+- `Table.deep_equal` handles tables that contain themselves, and
+  `table.concat` raises on a nil element rather than skipping it.
+- `values` follows `__pairs`, `times` keeps one value per call,
+  `is_callable` always answers a boolean, `main_file` answers false where
+  `arg` is not set, and iterating a `Table` continues past false.
+- `clone` and `Table.deepcopy` of an object keep its methods, and a cloned
+  collection no longer shares its contents with the original. A class can
+  define `__clone` to copy its own inner tables.
+- A property declared on a subclass no longer appears on its base class,
+  a class whose bases have no properties can declare one, a getter may
+  return false, and assigning to a read-only property says so.
+- Metamethods are inherited past one generation, are taken from the first
+  base that has one rather than the last, and reach existing subclasses
+  when added later. A class that inherits a custom `__index` finds its
+  own methods first.
+- A class definition may have numeric keys, and `isinstance` accepts a
+  value whose `__metatable` is not a table.
 - `llx.bytecode.lua55` reads chunks from the Lua 5.5.0 release: its
   header, string sizes, integer constants, absolute line info and opcode
   numbering. The `lua54` reader decodes `OP_NEWTABLE`, `OP_SETLIST` and

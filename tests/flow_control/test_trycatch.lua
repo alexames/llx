@@ -374,6 +374,40 @@ describe('llx.flow_control aggregator', function()
   end)
 end)
 
+describe('try results and finally', function()
+  local finally = require 'llx.flow_control'.finally
+
+  it('returns what the body or the handler returns', function()
+    expect(select('#', try{function() return 1, nil end}))
+      .to.be_equal_to(2)
+    expect(try{
+      function() error(FooException('x')) end,
+      catch(FooException, function(e) return 'handled' end),
+    }).to.be_equal_to('handled')
+  end)
+
+  it('rethrows a string error unchanged', function()
+    local ok, err = pcall(try, {function() error('message', 0) end})
+    expect(ok).to.be_false()
+    expect(err).to.be_equal_to('message')
+  end)
+
+  it('runs finally however the block ends', function()
+    local log = {}
+    local function note() log[#log + 1] = 'finally' end
+    try{function() log[#log + 1] = 'body' end, finally(note)}
+    try{
+      function() error(FooException('x')) end,
+      catch(FooException, function() log[#log + 1] = 'caught' end),
+      finally(note),
+    }
+    expect(pcall(try, {function() error('x') end, finally(note)}))
+      .to.be_false()
+    expect(table.concat(log, ' '))
+      .to.be_equal_to('body finally caught finally finally')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -246,6 +246,23 @@ describe('Cache', function()
   end)
 end)
 
+describe('cached arguments and results', function()
+  local cache = require 'llx.cache'.cache
+
+  it('tells calls with nil arguments apart', function()
+    local calls = 0
+    local _, _, f = cache:decorate({}, 'f', function(a, b)
+      calls = calls + 1
+      return nil, a, b
+    end)
+    f(); f(nil); f(nil, 1); f(1, nil); f(1)
+    expect(calls).to.be_equal_to(5)
+    f(); f(nil); f(nil, 1); f(1, nil); f(1)
+    expect(calls).to.be_equal_to(5)
+    expect(select(3, f(nil, 1))).to.be_equal_to(1)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

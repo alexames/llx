@@ -849,6 +849,86 @@ describe('derived_class', function()
   end)
 end)
 
+describe('metamethod inheritance', function()
+  it('reaches every generation', function()
+    local A = class 'A' {
+      __init = function(self, x) self.x = x end,
+      __tostring = function(self) return 'A' .. self.x end,
+      __add = function(a, b) return a.x + b.x end,
+    }
+    local B = class 'B' : extends(A) {}
+    local C = class 'C' : extends(B) {}
+    expect(C(2).x).to.be_equal_to(2)
+    expect(tostring(C(2))).to.be_equal_to('A2')
+    expect(C(2) + C(3)).to.be_equal_to(5)
+  end)
+
+  it('takes metamethods from the first base, as methods are', function()
+    local L = class 'L' {
+      name = function() return 'L' end,
+      __tostring = function() return 'L' end,
+    }
+    local R = class 'R' {
+      name = function() return 'R' end,
+      __tostring = function() return 'R' end,
+      __unm = function() return 'R' end,
+    }
+    local both = (class 'Both' : extends(L, R) {})()
+    expect(both:name()).to.be_equal_to('L')
+    expect(tostring(both)).to.be_equal_to('L')
+    expect(-both).to.be_equal_to('R')
+  end)
+
+  it('passes on a metamethod added later', function()
+    local A = class 'A' {}
+    local B = class 'B' : extends(A) {}
+    local C = class 'C' : extends(B) {}
+    local own = class 'C' : extends(B) {
+      __unm = function() return 'own' end,
+    }
+    A.__unm = function() return 'late' end
+    expect(-B()).to.be_equal_to('late')
+    expect(-C()).to.be_equal_to('late')
+    expect(-own()).to.be_equal_to('own')
+  end)
+
+  it('uncovers the inherited metamethod when one is removed', function()
+    local A = class 'A' { __unm = function() return 'A' end }
+    local B = class 'B' : extends(A) { __unm = function() return 'B' end }
+    B.__unm = nil
+    expect(-B()).to.be_equal_to('A')
+  end)
+
+  it('finds subclass methods past an inherited __index', function()
+    local A = class 'A' {
+      __index = function(self, k) return 'dynamic ' .. tostring(k) end,
+    }
+    local B = class 'B' : extends(A) { method = function() return 'B' end }
+    local C = class 'C' : extends(B) { other = function() return 'C' end }
+    expect(C():method()).to.be_equal_to('B')
+    expect(C():other()).to.be_equal_to('C')
+    expect(C().missing).to.be_equal_to('dynamic missing')
+  end)
+
+  it('does not pass on the class name', function()
+    local A = class 'A' { __name = 'Renamed' }
+    expect((class 'B' : extends(A) {}).__name).to.be_equal_to('B')
+  end)
+end)
+
+describe('class definitions', function()
+  it('accept numeric keys', function()
+    expect((class 'X' {'a', 'b'})[2]).to.be_equal_to('b')
+  end)
+
+  it('are not confused by a protected metatable', function()
+    local value = setmetatable({}, {__metatable = false})
+    expect(llx.isinstance(value, class 'X' {})).to.be_false()
+    value = setmetatable({}, {__metatable = true})
+    expect(llx.isinstance(value, class 'X' {})).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -11,8 +11,10 @@ local _ENV, _M = environment.create_module_environment()
 WrapDecorator = class 'WrapDecorator' : extends(Decorator) {
   decorate = function(self, class_table, name, value)
     local function wrapped_function(...)
-      local args = {...}
-      return coroutine.wrap(function() value(compat.unpack(args)) end)
+      local args = compat.pack(...)
+      return coroutine.wrap(function()
+        return value(compat.unpack(args, 1, args.n))
+      end)
     end
     return class_table, name, wrapped_function
   end,

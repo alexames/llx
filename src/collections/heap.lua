@@ -121,6 +121,14 @@ Heap = class 'Heap' {
     return result
   end,
 
+  __clone = function(self, copy)
+    local contents = {}
+    for k, v in compat.pairs(rawget(self, '_data')) do
+      contents[k] = v
+    end
+    rawset(copy, '_data', contents)
+  end,
+
   __len = function(self)
     return #self._data
   end,
@@ -137,6 +145,7 @@ Heap = class 'Heap' {
   -- ordering: pop-and-compare on copies. Two heaps with the same
   -- elements but different internal arrays still compare equal.
   __eq = function(self, other)
+    if self._data == nil or other._data == nil then return false end
     if #self._data ~= #other._data then return false end
     if self._less ~= other._less then return false end
     local a = Heap{less = self._less}
@@ -150,6 +159,17 @@ Heap = class 'Heap' {
       if a:pop() ~= b:pop() then return false end
     end
     return true
+  end,
+
+  __hash = function(self, result)
+    local hash = require 'llx.hash'
+    -- Equal heaps can hold their items in different orders, so combine
+    -- the item hashes with a sum.
+    local sum = 0
+    for i = 1, #self._data do
+      sum = (sum + hash.hash(self._data[i])) % 0x100000000
+    end
+    return hash.hash_integer(sum, result)
   end,
 }
 

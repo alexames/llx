@@ -36,12 +36,26 @@ local class = class_module.class
 --- Coerce any supported source into a callable iterator that
 -- yields (control, value).
 local function to_iterator(source)
-  if type(source) == 'function' then return source end
+  -- A List, or functional.filter over one, holds no position of its own:
+  -- it is told where it is, as a `for` loop tells it.
+  local function advancing(iterator)
+    local control = nil
+    local done = false
+    return function()
+      if done then return nil end
+      local value
+      control, value = iterator(nil, control)
+      done = control == nil
+      return control, value
+    end
+  end
+
+  if type(source) == 'function' then return advancing(source) end
   if type(source) == 'table' then
     local mt = getmetatable(source)
     if mt and type(mt.__call) == 'function' then
-      -- Callable table (e.g. List, Deque). Use it directly.
-      return source
+      -- Callable table (e.g. List, Deque).
+      return advancing(source)
     end
     -- Plain sequence-shaped table: iterate via ipairs.
     local i = 0

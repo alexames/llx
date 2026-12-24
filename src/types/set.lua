@@ -24,6 +24,14 @@ Set = class 'Set' {
     return result
   end,
 
+  __clone = function(self, copy)
+    local contents = {}
+    for k, v in compat.pairs(rawget(self, '_values')) do
+      contents[k] = v
+    end
+    rawset(copy, '_values', contents)
+  end,
+
   __eq = function(a, b)
     if type(a) ~= "table" or type(b) ~= "table" then
       return false

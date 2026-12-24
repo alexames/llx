@@ -289,6 +289,34 @@ describe('hash', function()
   end)
 end)
 
+describe('hash of equal values', function()
+  local hash = require 'llx.hash'.hash
+
+  it('accepts a table with both boolean keys', function()
+    expect(hash{[true] = 1, [false] = 2})
+      .to.be_equal_to(hash{[false] = 2, [true] = 1})
+    expect(hash{[true] = 1, [false] = 2})
+      .to_not.be_equal_to(hash{[true] = 2, [false] = 1})
+  end)
+
+  it('ignores the order a heap was filled in', function()
+    expect(hash(llx.Heap{1, 2, 3})).to.be_equal_to(hash(llx.Heap{3, 2, 1}))
+    expect(hash(llx.Heap{1, 2})).to_not.be_equal_to(hash(llx.Heap{1, 3}))
+  end)
+
+  it('ignores a zero count', function()
+    local counter = llx.Counter()
+    counter:set('a', 0)
+    expect(hash(counter)).to.be_equal_to(hash(llx.Counter()))
+  end)
+
+  it('hashes a registered function', function()
+    local registered = require 'llx.tracing'
+      .RegisteredFunction('name', print)
+    expect(hash(registered)).to.be_equal_to(hash(registered))
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

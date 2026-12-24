@@ -3,6 +3,7 @@
 local class = require 'llx.class' . class
 local compat = require 'llx.compat'
 local environment = require 'llx.environment'
+local ExceptionGroup = require 'llx.exceptions.exception_group' . ExceptionGroup
 local is_callable = require 'llx.core' . is_callable
 local String = require 'llx.types.string' . String
 local Table = require 'llx.types.table' . Table
@@ -162,30 +163,40 @@ List = class 'List' : extends(Table) {
     return control, self[control]
   end,
 
+  --- Moves the first n elements to the end; a negative n rotates right.
+  -- The named form of `list << n`, for a Lua without the operator.
+  rotate_left = function(self, n)
+    if #self == 0 then return self end
+    n = n % #self
+    if n == 0 then return self end
+    return self:sub(n + 1) .. self:sub(1, n)
+  end,
+
+  --- Moves the last n elements to the front; a negative n rotates left.
+  -- The named form of `list >> n`.
+  rotate_right = function(self, n)
+    return self:rotate_left(-n)
+  end,
+
   __shl = function(self, n)
-    if n < 0 then return List.__shr(self, -n)
-    elseif n == 0 then return self
-    else return self:sub(n + 1) .. self:sub(1, n)
-    end
+    return self:rotate_left(n)
   end,
 
   __shr = function(self, n)
-    if n < 0 then return List.__shl(self, -n)
-    elseif n == 0 then return self
-    else return self:sub(-(n)) .. self:sub(1, -(n + 1))
-    end
+    return self:rotate_left(-n)
   end,
 
   __validate = function(self, schema, path, level, check_field)
     local items = schema.items
     local prefix_items = schema.prefix_items or {}
-    if not items then return true end
+    if not items and not schema.prefix_items then return true end
 
     local exception_list = {}
     for i=1, #self do
       local value = self[i]
       local item_schema = prefix_items[i] or items
       if not item_schema then
+        -- Past the prefix, with no schema for the rest.
         break
       end
       Table.insert(path, i)
@@ -206,7 +217,7 @@ List = class 'List' : extends(Table) {
   map = function(self, func)
     local result = List{}
     for i, v in ipairs(self) do
-      result:insert(func(v, i))
+      result:insert((func(v, i)))
     end
     return result
   end,
@@ -378,12 +389,13 @@ List = class 'List' : extends(Table) {
 
   -- Take: Return the first n elements
   take = function(self, n)
+    if n <= 0 then return List{} end
     return self:sub(1, math.min(n, #self))
   end,
 
   -- Drop: Return all elements after the first n
   drop = function(self, n)
-    return self:sub(n + 1)
+    return self:sub(math.max(n, 0) + 1)
   end,
 
   -- Partition: Split list into two based on predicate

@@ -8,14 +8,26 @@ local _ENV, _M = environment.create_module_environment()
 
 local identifier_pattern = '^[%a_][%w_]*$'
 
---- Checks if a string is a valid Lua identifier.
+local reserved_words = {
+  ['and'] = true, ['break'] = true, ['do'] = true, ['else'] = true,
+  ['elseif'] = true, ['end'] = true, ['false'] = true, ['for'] = true,
+  ['function'] = true, ['goto'] = true, ['if'] = true, ['in'] = true,
+  ['local'] = true, ['nil'] = true, ['not'] = true, ['or'] = true,
+  ['repeat'] = true, ['return'] = true, ['then'] = true, ['true'] = true,
+  ['until'] = true, ['while'] = true,
+}
+
+--- Checks if a string can be a bare key in a table constructor.
 -- @param s The string to check
 -- @return true if the string is a valid identifier, false otherwise
 local function is_identifier(s)
   return type(s) == 'string'
-         and string.find(s, identifier_pattern)
-         and true
+         and string.find(s, identifier_pattern) ~= nil
+         and not reserved_words[s]
 end
+
+-- The tables being represented further up the stack.
+local in_progress = {}
 
 --- Converts a table to its string representation.
 -- @param value The table to represent
@@ -59,11 +71,13 @@ function repr(value)
     return compat.format('%q', value)
   elseif type_of_value == 'table' then
     local __repr = core.getmetafield(value, '__repr')
-    if __repr then
-      return __repr(value)
-    else
-      return repr_table(value)
-    end
+    -- A table inside itself has no constructor that builds it.
+    if in_progress[value] then return '{...}' end
+    in_progress[value] = true
+    local ok, result = pcall(__repr or repr_table, value)
+    in_progress[value] = nil
+    if not ok then error(result, 0) end
+    return result
   else
     return type_of_value
   end

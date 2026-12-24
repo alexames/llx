@@ -37,4 +37,16 @@ function catch(exception, handler)
   return {exception=exception, handler=handler}
 end
 
+--- Builds a clause for the try/catch DSL that always runs.
+-- @param func Function called with no arguments after the body and any
+--   handler, whether or not an error was raised, caught or rethrown
+-- @return A clause table for use inside try { ... }
+function finally(func)
+  if not is_callable(func) then
+    error(InvalidArgumentException(
+        1, 'expected a function, got ' .. describe_value(func), 2))
+  end
+  return {finally=func}
+end
+
 return _M

@@ -994,6 +994,87 @@ describe('functional', function()
   end)
 end)
 
+describe('slice with a step', function()
+  local slice, range = llx.functional.slice, llx.functional.range
+
+  local function values(iterator)
+    local result = {}
+    for _, v in iterator do result[#result + 1] = v end
+    return table.concat(result, ',')
+  end
+
+  it('counts stop in elements', function()
+    expect(values(slice(range(20), 5, 15, 2))).to.be_equal_to('5,7,9,11,13')
+  end)
+
+  it('keeps the last element', function()
+    expect(values(slice(llx.List{1, 2, 3, 4, 5}, 1, nil, 2)))
+      .to.be_equal_to('1,3,5')
+    expect(values(slice(llx.List{1, 2, 3, 4}, 1, nil, 3)))
+      .to.be_equal_to('1,4')
+  end)
+
+  it('reads no further than it yields', function()
+    local source = range(10)
+    values(slice(source, 1, 4))
+    expect(select(2, source())).to.be_equal_to(4)
+  end)
+end)
+
+describe('functional edge cases', function()
+  local f, List = llx.functional, llx.List
+
+  local function add(a, b) return a + b end
+
+  it('cartesian_product of an empty sequence is empty', function()
+    expect(f.cartesian_product(List{}, List{1, 2})()).to.be_nil()
+    expect(f.cartesian_product(List{1, 2}, List{})()).to.be_nil()
+  end)
+
+  it('zip_longest accepts a trailing List', function()
+    local rows = {}
+    for a, b in f.zip_longest(List{1, 2, 3}, List{4}, 0) do
+      rows[#rows + 1] = a .. b
+    end
+    expect(table.concat(rows, ' ')).to.be_equal_to('14 20 30')
+    local zipped = f.zip_longest(List{1, 2}, List{4})
+    expect(select(2, zipped())).to.be_equal_to(4)
+    expect(select('#', zipped())).to.be_equal_to(2)
+  end)
+
+  it('reduce_right starts from the last element', function()
+    local function subtract(a, b) return a - b end
+    expect(f.reduce_right(List{1, 2, 10}, subtract)).to.be_equal_to(7)
+    expect(f.reduce_right(List{1, 2}, subtract, 10)).to.be_equal_to(7)
+  end)
+
+  it('accumulate with an initial value reads every element', function()
+    expect(f.accumulate(List{1, 2}, add, 10))
+      .to.be_equal_to(List{10, 11, 13})
+    expect(f.accumulate(List{1, 2}, add)).to.be_equal_to(List{1, 3})
+    expect(f.accumulate(f.range(1, 3), add, 10))
+      .to.be_equal_to(List{10, 11, 13})
+  end)
+
+  it('flatten_deep accepts plain tables', function()
+    expect(f.flatten_deep{1, {2, {3, List{4}}}})
+      .to.be_equal_to(List{1, 2, 3, 4})
+  end)
+
+  it('count gives a for loop its value', function()
+    for _, v in f.count(5) do
+      expect(v).to.be_equal_to(5)
+      break
+    end
+  end)
+
+  it('juxt and zip_with keep one value per call', function()
+    local function two(v) return v, 'extra' end
+    expect(f.juxt(two, two)(1)).to.be_equal_to(List{1, 1})
+    expect(f.zip_with(two, List{1, 2})).to.be_equal_to(List{1, 2})
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

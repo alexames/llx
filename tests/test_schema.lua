@@ -539,6 +539,35 @@ describe('Table __validate', function()
   end)
 end)
 
+describe('schema validation of containers', function()
+  local matches_schema = llx.matches_schema
+  local Schema, List, Number = llx.Schema, llx.List, llx.Number
+
+  it('reports an invalid list item', function()
+    local schema = Schema{type = List, items = {type = Number}}
+    local ok, err = matches_schema(schema, List{1, 'x'}, true)
+    expect(ok).to.be_false()
+    expect(#err.exception_list).to.be_equal_to(1)
+    expect(matches_schema(schema, List{1, 2}, true)).to.be_true()
+  end)
+
+  it('checks prefix_items without items', function()
+    local schema = Schema{type = List, prefix_items = {{type = Number}}}
+    expect((matches_schema(schema, List{'x'}, true))).to.be_false()
+    expect(matches_schema(schema, List{1, 'x'}, true)).to.be_true()
+  end)
+
+  it('requires fields that properties does not describe', function()
+    for _, properties in ipairs{false, {b = {type = Number}}} do
+      local schema = Schema{
+        type = llx.Table, required = {'a'}, properties = properties or nil,
+      }
+      expect((matches_schema(schema, {}, true))).to.be_false()
+      expect(matches_schema(schema, {a = 1}, true)).to.be_true()
+    end
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

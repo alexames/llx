@@ -301,6 +301,52 @@ describe('Property', function()
   end)
 end)
 
+describe('property inheritance', function()
+  local class = llx.class
+  local property = llx.property.property
+
+  it('works on a class whose base has no properties', function()
+    local Base = class 'Base' { method = function() return 'method' end }
+    local Sub = class 'Sub' : extends(Base) {
+      [decorated('x', property)] = {get = function() return 1 end},
+    }
+    expect(Sub().x).to.be_equal_to(1)
+    expect(Sub():method()).to.be_equal_to('method')
+    expect(Sub().missing).to.be_nil()
+  end)
+
+  it('keeps a subclass property out of the base', function()
+    local Base = class 'Base' {
+      [decorated('x', property)] = {get = function() return 'x' end},
+    }
+    local Sub = class 'Sub' : extends(Base) {
+      [decorated('y', property)] = {get = function() return 'y' end},
+      method = function() return 'method' end,
+    }
+    local Leaf = class 'Leaf' : extends(Sub) {}
+    expect(Base().y).to.be_nil()
+    expect(Sub().x .. Sub().y).to.be_equal_to('xy')
+    expect(Leaf().x .. Leaf().y).to.be_equal_to('xy')
+    expect(Leaf():method()).to.be_equal_to('method')
+  end)
+
+  it('returns false from a getter', function()
+    local X = class 'X' {
+      [decorated('off', property)] = {get = function() return false end},
+    }
+    expect(X().off).to.be_false()
+  end)
+
+  it('names a property that cannot be set', function()
+    local X = class 'X' {
+      [decorated('x', property)] = {get = function() return 1 end},
+    }
+    local ok, err = pcall(function() X().x = 2 end)
+    expect(ok).to.be_false()
+    expect(err).to.contain('property "x" is read-only')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

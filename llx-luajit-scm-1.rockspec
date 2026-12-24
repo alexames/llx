@@ -154,6 +154,11 @@ build = {
 
       -- bytecode submodule; the parsers need Lua 5.3+
       ["llx.bytecode"] = "src/bytecode/init.lua",
+      ["llx.bytecode.lua53"] = "src/bytecode/lua53/init.lua",
+      ["llx.bytecode.lua53.bcode"] = "src/bytecode/lua53/bcode.lua",
+      ["llx.bytecode.lua53.instructions"] = "src/bytecode/lua53/instructions.lua",
+      ["llx.bytecode.lua53.opcodes"] = "src/bytecode/lua53/opcodes.lua",
+      ["llx.bytecode.lua53.typetags"] = "src/bytecode/lua53/typetags.lua",
       ["llx.bytecode.lua54"] = "src/bytecode/lua54/init.lua",
       ["llx.bytecode.lua54.bcode"] = "src/bytecode/lua54/bcode.lua",
       ["llx.bytecode.lua54.bytestream"] = "src/bytecode/lua54/bytestream.lua",

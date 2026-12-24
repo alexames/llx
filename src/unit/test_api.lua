@@ -718,75 +718,46 @@ local TestSuite = class 'TestSuite' {
 
   gather_tests = function(self)
     local result = llx.Table()
-    local test_index = 1
-    local has_only = false
 
-    -- First pass: check if any tests have 'only' flag
+    local function add(test, name, suite)
+      result:insert({
+        index = #result + 1,
+        name = name,
+        func = test.func,
+        suite = suite,
+        skip = test.skip,
+        only = test.only,
+        todo = test.todo,
+      })
+    end
+
     for _, test_case in ipairs(self._tests_data) do
-      if test_case.only then
-        has_only = true
-        break
-      end
+      add(test_case, test_case.name_path or {test_case.name}, self)
     end
-
-    -- Add direct tests from this suite
-    for i, test_case in ipairs(self._tests_data) do
-      -- Skip tests marked as skip (but still add them for reporting)
-      if test_case.skip then
-        result:insert({
-          index = test_index,
-          name = test_case.name_path or {test_case.name},
-          func = test_case.func,
-          suite = self,
-          skip = true,
-          only = test_case.only,
-          todo = test_case.todo,
-        })
-        test_index = test_index + 1
-      -- If there are 'only' tests, only include those
-      elseif has_only and not test_case.only then
-        result:insert({
-          index = test_index,
-          name = test_case.name_path or {test_case.name},
-          func = test_case.func,
-          suite = self,
-          skip = true,
-          only = test_case.only,
-          todo = test_case.todo,
-        })
-        test_index = test_index + 1
-      else
-        result:insert({
-          index = test_index,
-          name = test_case.name_path or {test_case.name},
-          func = test_case.func,
-          suite = self,
-          skip = test_case.skip,
-          only = test_case.only,
-          todo = test_case.todo,
-        })
-        test_index = test_index + 1
-      end
-    end
-
-    -- Recursively add tests from nested suites
     for _, nested_suite in ipairs(self._nested_suites) do
-      local nested_tests = nested_suite:gather_tests()
-      for _, nested_test in ipairs(nested_tests) do
-        result:insert({
-          index = test_index,
-          name = nested_test.name,
-          func = nested_test.func,
-          suite = nested_test.suite or nested_suite,  -- Track nested suite
-          skip = nested_test.skip,
-          only = nested_test.only,
-          todo = nested_test.todo,
-        })
-        test_index = test_index + 1
+      for _, nested_test in ipairs(nested_suite:gather_tests()) do
+        add(nested_test, nested_test.name, nested_test.suite)
       end
+    end
+
+    -- A skipped block skips all it holds. An `only` block selects all it
+    -- holds, unless something inside it is itself marked `only`.
+    local suite_class = getmetatable(self)
+    if suite_class.__skip then
+      for _, test in ipairs(result) do test.skip = true end
+    elseif suite_class.__only and not self.has_only(result) then
+      for _, test in ipairs(result) do test.only = true end
     end
 
     return result
+  end,
+
+  --- Whether any of a list of gathered tests is marked `only`.
+  has_only = function(tests)
+    for _, test in ipairs(tests) do
+      if test.only then return true end
+    end
+    return false
   end,
 
   name = function(self)
@@ -821,94 +792,68 @@ local TestSuite = class 'TestSuite' {
     return successful, err
   end,
 
-  run_tests = function(self, printer)
-    -- Track which suites had before_all attempted (for cleanup)
-    local suites_before_all_attempted = {}
-
-    -- Run beforeAll hook once before all tests
-    local before_all = getmetatable(self).__before_all
-    if before_all and before_all ~= llx.noop and not self._before_all_run then
-      suites_before_all_attempted[self] = true
-      local success, err = pcall(before_all)
-      if not success then
-        printer.class_preamble(self)
-        printer.class_conclusion(self, #self._tests) -- Mark all as failed
-        -- Still run after_all even if before_all failed
-        local after_all = getmetatable(self).__after_all
-        if after_all and after_all ~= llx.noop then
-          pcall(after_all)
-        end
-        return #self._tests, #self._tests
-      end
-      self._before_all_run = true
-    end
-
+  --- Runs the suite's tests, nested ones included.
+  -- @param printer The logger
+  -- @param only_selected Whether to skip the tests not marked `only`;
+  --   by default, whether this suite has any that are
+  -- @return The number of failures, and of tests
+  run_tests = function(self, printer, only_selected)
+    if only_selected == nil then only_selected = self.has_only(self._tests) end
     printer.class_preamble(self)
     local failure_count = 0
-    local current_suite = nil
-    local suite_before_all_run = {}
-    local suite_before_all_failed = {}
+    local test_count = #self._tests
+    -- The suites whose before_all has run, in order, each with its error.
+    local started = {}
+    local before_all_error = {}
 
-    for _, test in compat.pairs(self._tests) do
-      -- Run beforeAll for the test's suite if it's different from current
-      local test_suite = test.suite or self
-      if test_suite ~= current_suite then
-        current_suite = test_suite
-        if test_suite ~= self then
-          -- This is a nested suite test, run its beforeAll if not already run
-          if not suite_before_all_run[test_suite] then
-            local nested_before_all = getmetatable(test_suite).__before_all
-            if nested_before_all and nested_before_all ~= llx.noop then
-              suites_before_all_attempted[test_suite] = true
-              local nested_success, nested_err = pcall(nested_before_all)
-              suite_before_all_run[test_suite] = true
-              if not nested_success then
-                suite_before_all_failed[test_suite] = nested_err
-              end
-            end
-          end
-        end
-      end
+    local function start(suite)
+      if started[suite] then return end
+      started[suite] = true
+      table.insert(started, suite)
+      local ok, err = pcall(getmetatable(suite).__before_all or llx.noop)
+      if not ok then before_all_error[suite] = {err} end
+    end
 
-      -- Skip tests from suites whose before_all failed
-      if suite_before_all_failed[test_suite] then
-        printer.test_begin(self, test.name)
-        printer.test_end(
-          self, test.name, false,
-          "before_all failed: "
-          .. tostring(
-            suite_before_all_failed[test_suite]))
-        failure_count = failure_count + 1
-      elseif test.todo then
+    local function fail(name, message)
+      printer.test_begin(self, name)
+      printer.test_end(self, name, false, message)
+      failure_count = failure_count + 1
+    end
+
+    for _, test in ipairs(self._tests) do
+      if test.todo then
         printer.test_todo(self, test.name)
-      elseif test.skip then
+      elseif test.skip or (only_selected and not test.only) then
         printer.test_skip(self, test.name)
       else
-        local successful = self:run_test(printer, test)
-        if not successful then
+        -- This suite's hook runs first, and its failure fails every test.
+        start(self)
+        if not before_all_error[self] then start(test.suite) end
+        local err = before_all_error[self] or before_all_error[test.suite]
+        if err then
+          fail(test.name, 'before_all failed: ' .. tostring(err[1]))
+        elseif not self:run_test(printer, test) then
           failure_count = failure_count + 1
         end
       end
     end
 
-    -- Run afterAll hooks for all suites where before_all was attempted
-    local suites_to_cleanup = {[self] = true}
-    for suite, _ in compat.pairs(suites_before_all_attempted) do
-      suites_to_cleanup[suite] = true
-    end
-    for suite, _ in compat.pairs(suite_before_all_run) do
-      suites_to_cleanup[suite] = true
-    end
-    for suite, _ in compat.pairs(suites_to_cleanup) do
-      local after_all = getmetatable(suite).__after_all
-      if after_all and after_all ~= llx.noop then
-        pcall(after_all)
+    -- Innermost first, as after_each hooks are.
+    for i = #started, 1, -1 do
+      local suite = started[i]
+      local ok, err = pcall(getmetatable(suite).__after_all or llx.noop)
+      if not ok then
+        test_count = test_count + 1
+        local name = {}
+        for j, part in ipairs(suite._name_path) do name[j] = part end
+        table.insert(name, 'after_all')
+        fail(name, 'after_all failed: ' .. tostring(err))
       end
     end
 
     printer.class_conclusion(self, failure_count)
 
-    return failure_count, #self._tests
+    return failure_count, test_count
   end,
 }
 
@@ -958,7 +903,8 @@ local it = setmetatable({
         local arg_idx = 0
         local name = name_template:gsub('%%[sd]', function()
           arg_idx = arg_idx + 1
-          return tostring(args[arg_idx] or '')
+          local value = args[arg_idx]
+          return value == nil and '' or tostring(value)
         end)
         it_impl(name, function()
           func(compat.unpack(args))
@@ -1107,7 +1053,8 @@ local describe = setmetatable({
         local arg_idx = 0
         local name = name_template:gsub('%%[sd]', function()
           arg_idx = arg_idx + 1
-          return tostring(args[arg_idx] or '')
+          local value = args[arg_idx]
+          return value == nil and '' or tostring(value)
         end)
         describe_impl(name, function()
           func(compat.unpack(args))
@@ -1180,23 +1127,49 @@ local function global_after_all(func)
   table.insert(global_after_all_hooks, func)
 end
 
+--- Runs a list of test suites.
+-- When any test or block among them is marked `only`, every test that is
+-- not is skipped.
+-- @param suites The suite classes to run
+-- @param[opt] filter A string to match against test suite names
+-- @param logger The logger that receives the results
+-- @return The number of failed tests, and of tests
+local function run_suites(suites, filter, logger)
+  local total_failure_count = 0
+  local total_test_count = 0
+
+  local selected = {}
+  local only_selected = false
+  for _, cls in ipairs(suites) do
+    if not filter or cls.__name:match(filter) then
+      local suite = cls(
+        cls.__name,
+        cls.__tests_data,
+        cls.__nested_suites or {},
+        cls.__name_path or {cls.__name}
+      )
+      table.insert(selected, suite)
+      only_selected = only_selected or suite.has_only(suite:tests())
+    end
+  end
+
+  logger.prelude()
+  for _, suite in ipairs(selected) do
+    local failed_tests, tests_ran = suite:run_tests(logger, only_selected)
+    total_failure_count = total_failure_count + failed_tests
+    total_test_count = total_test_count + tests_ran
+  end
+  logger.finale(total_failure_count, total_test_count)
+
+  return total_failure_count, total_test_count
+end
+
 --- Runs all tests registered via describe/it
 -- @param[opt] filter A string to match against test suite names
 -- @param[opt] logger An optional logger object to capture output
 local function run_tests(filter, logger)
   local test_logger = require 'llx.unit.test_logger'
   logger = logger or test_logger.HierarchicalLogger()
-  local total_failure_count = 0
-  local total_test_count = 0
-
-  -- Check if any suites have 'only' flag
-  local has_only_suites = false
-  for _, cls in ipairs(test_suites) do
-    if cls.__only then
-      has_only_suites = true
-      break
-    end
-  end
 
   -- Run global beforeAll hooks
   for _, hook in ipairs(global_before_all_hooks) do
@@ -1206,28 +1179,8 @@ local function run_tests(filter, logger)
     end
   end
 
-  logger.prelude()
-  for _, cls in ipairs(test_suites) do
-    -- Skip suites marked as skip
-    if cls.__skip then
-      -- Don't run
-    -- If there are 'only' suites, only run those
-    elseif has_only_suites and not cls.__only then
-      -- Don't run
-    -- Apply name filter if provided
-    elseif not filter or cls.__name:match(filter) then
-      local test_object = cls(
-        cls.__name,
-        cls.__tests_data,
-        cls.__nested_suites or {},
-        cls.__name_path or {cls.__name}
-      )
-      local failed_tests, tests_ran = test_object:run_tests(logger)
-      total_failure_count = total_failure_count + failed_tests
-      total_test_count = total_test_count + tests_ran
-    end
-  end
-  logger.finale(total_failure_count, total_test_count)
+  local total_failure_count, total_test_count =
+    run_suites(test_suites, filter, logger)
 
   -- Run global afterAll hooks
   for _, hook in ipairs(global_after_all_hooks) do
@@ -1250,6 +1203,7 @@ return {
   after_all = after_all,
   global_before_all = global_before_all,
   global_after_all = global_after_all,
+  run_suites = run_suites,
   run_tests = run_tests,
   test_suites = test_suites,
   matchers = custom_matchers,

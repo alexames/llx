@@ -290,6 +290,26 @@ describe('styles', function()
   end)
 end)
 
+describe('tostringf output', function()
+  local load = require 'llx.compat'.load
+
+  it('evaluates to the string it came from', function()
+    local values = {
+      [[it's a "test"]], [['"]=]=]], [['" ends in ]] .. ']', 'a\nb\\c\0d',
+      'plain',
+    }
+    for _, value in ipairs(values) do
+      expect(load('return ' .. tostringf(value))()).to.be_equal_to(value)
+    end
+  end)
+
+  it('accepts functions, collections and no style', function()
+    expect(tostringf{f = print}).to.contain('function')
+    expect(tostringf(llx.OrderedDict{{'a', 1}, {'b', 2}}))
+      .to.be_equal_to('{a=1,b=2}')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

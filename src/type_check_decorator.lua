@@ -12,14 +12,15 @@ local _ENV, _M = environment.create_module_environment()
 local class = class_module.class
 local getclass = getclass_module.getclass
 local isinstance = isinstance_module.isinstance
-local InvalidArgumentException = exceptions.InvalidArgumentException
+local InvalidArgumentTypeException = exceptions.InvalidArgumentTypeException
 
 local function check_types(location, expected_types, argument_list)
   for index, expected_type in ipairs(expected_types or {}) do
     local value = argument_list[index]
     local correct = isinstance(value, expected_type)
     if not correct then
-      error(InvalidArgumentException(index, expected_type, getclass(value)))
+      error(InvalidArgumentTypeException(
+          index, expected_type, getclass(value)))
     end
   end
 end
@@ -68,9 +69,9 @@ function type_check_decorator(underlying_function, expected_types)
       -- function's body (keeping recursion and coroutines safe).
       local scope = check_types_in_scope(
           'argument', argument_types, {...})
-      local result = {underlying_function(...)}
+      local result = compat.pack(underlying_function(...))
       check_types_in_scope('return', return_types, result, scope)
-      return compat.unpack(result)
+      return compat.unpack(result, 1, result.n)
     end
   end
   return type_checker(underlying_function)

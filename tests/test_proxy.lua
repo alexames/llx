@@ -426,6 +426,24 @@ describe('Proxy', function()
   end)
 end)
 
+describe('Proxy of awkward values', function()
+  local proxy = llx.proxy
+
+  it('wraps false and nil', function()
+    expect(tostring(proxy.Proxy(false))).to.be_equal_to('false')
+    expect(proxy.extract_proxy_value(proxy.Proxy(false))).to.be_false()
+    expect(tostring(proxy.Proxy(nil))).to.be_equal_to('nil')
+  end)
+
+  it('indexes the first element of a table', function()
+    local list = {'first'}
+    local wrapped = proxy.Proxy(list)
+    expect(wrapped[1]).to.be_equal_to('first')
+    wrapped[1] = 'changed'
+    expect(list[1]).to.be_equal_to('changed')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

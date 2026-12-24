@@ -264,6 +264,20 @@ describe('coroutine', function()
   end)
 end)
 
+describe('a wrapped function', function()
+  it('passes nils in and its return values out', function()
+    local _, _, f = wrap:decorate({}, 'f', function(a, b, c)
+      coroutine.yield(select('#', a, b, c))
+      return 'done', c
+    end)
+    local resume = f(nil, nil, 3)
+    expect(resume()).to.be_equal_to(3)
+    local status, c = resume()
+    expect(status).to.be_equal_to('done')
+    expect(c).to.be_equal_to(3)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -210,19 +210,24 @@
 -- - `__superclasses`: an ordered array of direct base classes (internal tables)
 -- - `__subclasses`: a map of subclass name to subclass proxy, for all classes
 --   that directly extend this one
+-- - `__subclass_tables`: an array of those classes' internal tables, which
+--   unlike the map keeps classes that share a name apart
 -- - `ClassName`: a direct reference to each named superclass, added to the
 --   class table so that `self.Base` resolves during method calls
 --
 -- These fields support method resolution (walking `__superclasses` in order)
--- and metamethod propagation (pushing new metamethods down to `__subclasses`).
+-- and metamethod propagation (pushing new metamethods down to
+-- `__subclass_tables`).
 --
 -- ## Metamethod inheritance
 --
 -- When a class defines a key starting with `__`, it is recorded in the
--- `__metafields` table. Metamethods are propagated to all subclasses that
--- have not defined their own version. When a superclass later defines a new
--- metamethod, it is pushed down to subclasses via
--- `try_set_metafield_on_subclasses`.
+-- `__metafields` table. A class inherits every metamethod it does not define
+-- from its nearest ancestor, searching its bases in the order they were listed,
+-- as for methods. A metamethod set on a class later is passed on to its
+-- descendants the same way.
+--
+-- An inherited `__index` is consulted after the subclass's own fields.
 --
 -- ## Index resolution
 --
@@ -247,54 +252,124 @@ local _ENV, _M = environment.create_module_environment()
 
 local getmetafield = core.getmetafield
 
---- Tries to set a metafield in a class table if it does not already exist.
+-- Fields that describe one class and are never inherited as metafields.
+local BOOKKEEPING_FIELDS = {
+  __defaultindex = true,
+  __is_llx_class = true,
+  __metafields = true,
+  __name = true,
+  __properties = true,
+  __subclass_tables = true,
+  __subclasses = true,
+  __superclasses = true,
+  __type_params = true,
+}
+
+--- Finds the metafield a class passes on to its subclasses: its own, or
+-- the one it inherits. Bases are searched depth first, in the order they
+-- were listed, which is the order methods resolve in.
+-- @param base A base class; one that is not an llx class has none.
+-- @param key The metafield's name
+-- @return The value, or nil
+local function find_metafield(base, key)
+  local metafields = base.__metafields
+  if metafields == nil then return nil end
+  if metafields[key] ~= nil then return metafields[key] end
+  for _, superclass in ipairs(base.__superclasses) do
+    local value = find_metafield(superclass, key)
+    if value ~= nil then return value end
+  end
+  return nil
+end
+
+--- Builds the __index of a class that inherits a customized one.
 --
--- This function attempts to set a metafield in a class table only if the
--- specified metafield does not already exist. If the metafield exists, it does
--- nothing.
---
--- @param class_table The class table in which to set the metafield
--- @param key The key of the metafield to set
--- @param value The value to set for the metafield
-local function try_set_metafield(class_table, key, value)
-  if class_table.__metafields[key] == nil then
-    rawset(class_table, key, value)
+-- The class's own fields come first: the inherited function resolves
+-- names against the class it was written for, and knows nothing of what
+-- a subclass adds.
+-- @return The function, or the default __index if no base customizes it
+local function inherited_index(class_table)
+  local default_index = class_table.__defaultindex
+  for _, base in ipairs(class_table.__superclasses) do
+    local index = base.__metafields and base.__index
+    if index ~= nil and index ~= base.__defaultindex then
+      return function(t, k)
+        local value = rawget(class_table, k)
+        if value ~= nil then return value end
+        if type(index) == 'function' then
+          value = index(t, k)
+        else
+          value = index[k]
+        end
+        if value ~= nil then return value end
+        return default_index(t, k)
+      end
+    end
+  end
+  return default_index
+end
+
+--- Sets a metafield the class does not define itself to the value it
+-- inherits, which is nil when no base has one.
+local function inherit_metafield(class_table, key)
+  if key == '__index' then
+    rawset(class_table, key, inherited_index(class_table))
+    return
+  end
+  local value = nil
+  for _, base in ipairs(class_table.__superclasses) do
+    value = find_metafield(base, key)
+    if value ~= nil then break end
+  end
+  rawset(class_table, key, value)
+  if key == '__tostring' then
+    compat.add_name_tostring(class_table)
   end
 end
 
---- Tries to set a metafield on subclasses of a given class table.
---
--- This function iterates through the subclasses of a given class table and
--- tries to set a metafield on each subclass. It calls the `try_set_metafield`
--- function for each subclass to attempt to set the metafield.
---
--- @param class_table The class table whose subclasses to set the metafield on
--- @param key The key of the metafield to set
--- @param value The value to set for the metafield
-local function try_set_metafield_on_subclasses(class_table, key, value)
-  for _, subclass in compat.pairs(class_table.__subclasses) do
-    try_set_metafield(subclass, key, value)
+--- Updates a metafield on every descendant that inherits it.
+local function propagate_metafield(class_table, key)
+  for _, subclass_table in ipairs(class_table.__subclass_tables) do
+    if subclass_table.__metafields[key] == nil then
+      inherit_metafield(subclass_table, key)
+      propagate_metafield(subclass_table, key)
+    end
   end
 end
 
---- Handles potential metafield assignment on a class table.
---
--- This function checks if the provided key is a potential metafield (i.e.,
--- starts with '__') and assigns the given value to it in the class table's
--- `__metafields` table if the metafield is not already defined. Additionally,
--- it attempts to set the same metafield on all subclasses of the class table
--- using the `try_set_metafield_on_subclasses` function.
---
--- @param class_table The class table to handle the potential metafield
---                    assignment for
--- @param key The key of the potential metafield
--- @param value The value to assign to the potential metafield
-local function handle_potential_metafield(class_table, key, value)
-  -- Assign metafield value to class_table[key] if and only if
-  -- class_table.__metafields does not define it.
+--- Sets on a class every metafield its ancestors define.
+local function inherit_metafields(class_table)
+  local keys = {}
+  local function collect(base)
+    if base.__metafields == nil then return end
+    for key in compat.pairs(base.__metafields) do keys[key] = true end
+    for _, superclass in ipairs(base.__superclasses) do
+      collect(superclass)
+    end
+  end
+  for _, base in ipairs(class_table.__superclasses) do collect(base) end
+  for key in compat.pairs(keys) do
+    if not BOOKKEEPING_FIELDS[key] then
+      inherit_metafield(class_table, key)
+    end
+  end
+end
+
+--- Sets a field of a class. One whose name starts with '__' is recorded
+-- in `__metafields` as defined by this class, and passed on to the
+-- subclasses that do not define their own.
+-- @param class_table The internal class table
+-- @param key The field's name
+-- @param value The value; nil removes the field, uncovering any
+--   inherited metafield
+local function set_class_field(class_table, key, value)
+  rawset(class_table, key, value)
   if type(key) == 'string' and key:sub(1, 2) == '__' then
     class_table.__metafields[key] = value
-    try_set_metafield_on_subclasses(class_table, key, value)
+    if not BOOKKEEPING_FIELDS[key] then
+      if value == nil then inherit_metafield(class_table, key) end
+      propagate_metafield(class_table, key)
+    end
   end
 end
 
@@ -311,10 +386,12 @@ end
 -- @return True if the class table is an instance of the metatable or one of its
 --         superclasses, otherwise false
 local function isinstance_impl(metatable, class_table)
+  -- A `__metatable` field can put any value here.
+  if type(metatable) ~= 'table' then return false end
   if compat.equals(metatable, class_table) then
     return true
   end
-  local superclasses = metatable and metatable.__superclasses
+  local superclasses = metatable.__superclasses
   if superclasses then
     for i, superclass in compat.pairs(superclasses) do
       if isinstance_impl(superclass, class_table) then
@@ -483,6 +560,7 @@ local function create_class_definer(class_table, class_table_proxy)
         local extendedby = base.__subclasses
         if extendedby then
           extendedby[class_table.__name] = class_table_proxy
+          table.insert(base.__subclass_tables, class_table)
         end
       end
 
@@ -492,24 +570,25 @@ local function create_class_definer(class_table, class_table_proxy)
 
   local class_definer_metatable = {
     __call = function(self, class_definition)
+      -- Inherited metafields go first and decorated fields last, so that a
+      -- decorator which wraps a metafield (llx.property wraps __index)
+      -- finds the one the class ends up with.
+      inherit_metafields(class_table)
+      local decorated = {}
       for k, v in compat.pairs(class_definition) do
-        -- change this to a check to see if the key is a function
-        if k.__isdecorator then
-          local target_table, name, value = class_table_proxy, k.name, v
-          for i, decorator in ipairs(k.decorator_table) do
-            target_table, name, value =
-              decorator:decorate(target_table, name, value)
-          end
-          target_table[name] = value
+        if type(k) == 'table' and k.__isdecorator then
+          decorated[k] = v
         else
-          rawset(class_table, k, v)
-          handle_potential_metafield(class_table, k, v)
+          set_class_field(class_table, k, v)
         end
       end
-      for _, superclass in ipairs(class_table.__superclasses) do
-        for k, v in compat.pairs(superclass.__metafields or {}) do
-          try_set_metafield(class_table, k, v)
+      for k, v in compat.pairs(decorated) do
+        local target_table, name, value = class_table_proxy, k.name, v
+        for i, decorator in ipairs(k.decorator_table) do
+          target_table, name, value =
+            decorator:decorate(target_table, name, value)
         end
+        target_table[name] = value
       end
       return class_table_proxy
     end
@@ -589,8 +668,7 @@ local function create_class_table_proxy(class_table)
     end;
 
     __newindex = function(self, k, v)
-      rawset(class_table, k, v)
-      handle_potential_metafield(class_table, k, v)
+      set_class_field(class_table, k, v)
     end;
 
     __pairs = function()
@@ -706,6 +784,7 @@ local function create_internal_class_table(name)
 
     __superclasses = {};
     __subclasses = {};
+    __subclass_tables = {};
     __metafields = {};
 
     __index = __index;

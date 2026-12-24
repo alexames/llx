@@ -271,6 +271,26 @@ describe('functional combinators', function()
   end)
 end)
 
+describe('memoize keys and results', function()
+  local memoize = llx.functional.memoize
+
+  it('tells argument types and counts apart', function()
+    local calls = 0
+    local f = memoize(function() calls = calls + 1; return calls end)
+    f(1, '2'); f('1', 2); f(); f(nil); f(nil, nil); f(nil, 1); f(0 / 0)
+    expect(calls).to.be_equal_to(7)
+    f(1, '2'); f('1', 2); f(); f(nil); f(nil, nil); f(nil, 1); f(0 / 0)
+    expect(calls).to.be_equal_to(7)
+  end)
+
+  it('keeps every return value', function()
+    local f = memoize(function(a) return nil, a, nil end)
+    f(1)
+    expect(select('#', f(1))).to.be_equal_to(3)
+    expect(select(2, f(1))).to.be_equal_to(1)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

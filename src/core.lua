@@ -35,7 +35,7 @@ function is_callable(v)
   if type(v) == 'function' then return true end
   if type(v) ~= 'table' and type(v) ~= 'userdata' then return false end
   local metafield = getmetafield(v, '__call')
-  return metafield and type(metafield) == 'function'
+  return type(metafield) == 'function'
 end
 
 --- Prints a formatted string.
@@ -64,7 +64,10 @@ end
 --   run_tests()
 -- end
 function main_file(level)
-  return script_path((level or 1) + 1) == arg[0]
+  -- Only the standalone interpreter sets `arg`.
+  local arguments = compat.optional_global(function() return arg end)
+  return type(arguments) == 'table'
+      and script_path((level or 1) + 1) == arguments[0]
 end
 
 --- Normalizes metamethod arguments for commutative operations.
@@ -93,10 +96,10 @@ end
 -- @return Iterator function
 -- @usage for v in values(t) do print(v) end
 function values(t)
-  local k = nil
+  local iterator, state, k = compat.pairs(t)
   return function()
     local v
-    k, v = next(t, k)
+    k, v = iterator(state, k)
     return v
   end
 end
@@ -223,16 +226,24 @@ function is_boolean(v) return type(v) == 'boolean' end
 function is_nil(v) return v == nil end
 
 --- Shallow-clones a value.
--- Tables are shallow-copied; non-table values are returned unchanged.
+-- Tables are shallow-copied and keep their metatable; non-table values
+-- and classes are returned unchanged. An object that keeps its contents
+-- in an inner table defines a `__clone(self, copy)` metafield, which
+-- receives the shallow copy and replaces what the two must not share.
 -- @param v The value to clone
 -- @return A shallow copy of v
 function clone(v)
   if type(v) ~= 'table' then return v end
+  if rawequal(getmetatable(v), v) then return v end
+  -- The raw fields, not what __pairs presents.
   local copy = {}
-  for k, val in compat.pairs(v) do
+  for k, val in next, v do
     copy[k] = val
   end
-  return setmetatable(copy, getmetatable(v))
+  setmetatable(copy, compat.raw_getmetatable(v))
+  local __clone = getmetafield(v, '__clone')
+  if __clone then __clone(v, copy) end
+  return copy
 end
 
 --- Calls a function n times, collecting results into a List.
@@ -243,7 +254,7 @@ function times(n, f)
   local List = require('llx.types.list').List
   local result = List{}
   for i = 1, n do
-    result:insert(f(i))
+    result:insert((f(i)))
   end
   return result
 end

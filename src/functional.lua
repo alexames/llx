@@ -176,7 +176,7 @@ end
 -- Yields numbers starting from start, incrementing by step each time.
 -- @param start Starting value (default: 1)
 -- @param step Increment value (default: 1)
--- @return Iterator function
+-- @return Iterator function yielding (number, number) pairs
 -- @usage
 -- local counter = count(10, 5)
 -- print(counter())  -- 10
@@ -188,7 +188,7 @@ function count(start, step)
   local value = start - step
   return function()
     value = value + step
-    return value
+    return value, value
   end
 end
 
@@ -256,20 +256,22 @@ function accumulate(sequence, lambda, initial_value)
   local result = List{}
   local index = 0
   local previous
+  local control = nil
 
   if initial_value ~= nil then
     index = 1
     result[1] = initial_value
     previous = initial_value
   else
-    local ctrl, first = sequence()
-    if ctrl == nil then return result end
+    local first
+    control, first = sequence()
+    if control == nil then return result end
     index = 1
     result[1] = first
     previous = first
   end
 
-  for _, v in sequence, nil, initial_value and nil or 1 do
+  for _, v in sequence, nil, control do
     index = index + 1
     previous = lambda(previous, v)
     result[index] = previous
@@ -469,38 +471,28 @@ function slice(sequence, start, stop, step)
   start = start or 1
   step = step or 1
   local index = 0
-  local current_control = nil
-
-  local skipped = 0
-  while skipped < start - 1 do
-    local ctrl, _ = sequence(nil, current_control)
-    if ctrl == nil then
-      return function() return nil end
-    end
-    current_control = ctrl
-    skipped = skipped + 1
-  end
+  local control = nil
+  -- The positions of the last element read and of the next to yield.
+  local position = 0
+  local target = start
+  local done = false
 
   return function()
-    if stop and index >= stop - start then
+    if done then return nil end
+    if stop and target >= stop then
+      done = true
       return nil
     end
-
-    local ctrl, value = sequence(nil, current_control)
-    if ctrl == nil then
-      return nil
-    end
-
-    if step > 1 then
-      for i = 1, step - 1 do
-        ctrl, _ = sequence(nil, ctrl)
-        if ctrl == nil then
-          return nil
-        end
+    local value
+    repeat
+      control, value = sequence(nil, control)
+      if control == nil then
+        done = true
+        return nil
       end
-    end
-
-    current_control = ctrl
+      position = position + 1
+    until position >= target
+    target = target + step
     index = index + 1
     return index, value
   end
@@ -633,7 +625,9 @@ function tee(sequence, n)
 end
 
 --- Zips sequences together, filling missing values with fillvalue.
--- Unlike zip, continues until ALL sequences are exhausted.
+-- Unlike zip, continues until ALL sequences are exhausted. Without a fill
+-- value, a `for` loop ends early if the first sequence is the shorter, as
+-- it does whenever its first variable is nil.
 -- @param ... Multiple sequences, optionally ending with a fillvalue
 -- @return Iterator over tuples
 -- @usage
@@ -641,11 +635,12 @@ end
 --   print(a, b)  -- (1, 4), (2, 5), (3, 0)
 -- end
 function zip_longest(...)
-  local sequences = {...}
+  local sequences = compat.pack(...)
+  local n = sequences.n
   local fillvalue = nil
-  if #sequences > 0 and type(sequences[#sequences]) ~= 'function' then
-    fillvalue = sequences[#sequences]
-    sequences = {compat.unpack(sequences, 1, #sequences - 1)}
+  if n > 0 and not core.is_callable(sequences[n]) then
+    fillvalue = sequences[n]
+    n = n - 1
   end
 
   local controls = {}
@@ -655,7 +650,7 @@ function zip_longest(...)
     local result = {}
     local all_done = true
 
-    for i = 1, #sequences do
+    for i = 1, n do
       if not done[i] then
         local ctrl, value = sequences[i](nil, controls[i])
         if ctrl ~= nil then
@@ -675,7 +670,7 @@ function zip_longest(...)
       return nil
     end
 
-    return unpack(result)
+    return unpack(result, 1, n)
   end
 end
 
@@ -936,6 +931,7 @@ function cartesian_product(...)
   local control = {}
   for i=1, #sequences do
     state[i] = map(noop, sequences[i])
+    if #state[i] == 0 then return function() return nil end end
     control[i] = 1
   end
   control[#control] = 0
@@ -1106,7 +1102,8 @@ function enumerate(sequence, start)
 end
 
 --- Creates a memoized version of a function.
--- Caches results based on arguments for faster repeated calls.
+-- Caches results based on arguments for faster repeated calls. Arguments
+-- are compared as table keys are: tables by identity, others by value.
 -- @param func Function to memoize
 -- @param key_func Optional function to compute cache key from arguments
 -- @return Memoized function
@@ -1116,30 +1113,43 @@ end
 --   return fib(n-1) + fib(n-2)
 -- end)
 function memoize(func, key_func)
-  local cache = {}
+  -- Stand-ins for the two values that cannot be table keys.
+  local NIL, NAN = {}, {}
+  local RESULT = {}
 
-  key_func = key_func or function(...)
-    local args = {...}
-    local n = select('#', ...)
-    if n == 0 then return "" end
-    if n == 1 then return args[1] end
-    -- Use \0 as separator (cannot appear in tostring output) and include
-    -- argument count to avoid collisions between different arities.
-    local parts = {tostring(n)}
-    for i = 1, n do
-      parts[i + 1] = tostring(args[i])
-    end
-    return table.concat(parts, "\0")
+  local function as_key(value)
+    if value == nil then return NIL end
+    if value ~= value then return NAN end
+    return value
   end
 
+  -- A tree with one level per argument, so that arguments are compared as
+  -- table keys are, and calls with different counts stay apart.
+  local root = {}
+
   return function(...)
-    local key = key_func(...)
-    if cache[key] ~= nil then
-      return cache[key]
+    local keys
+    if key_func then
+      keys = {n = 1, (key_func(...))}
+    else
+      keys = compat.pack(...)
     end
-    local result = func(...)
-    cache[key] = result
-    return result
+    local node = root
+    for i = 1, keys.n do
+      local key = as_key(keys[i])
+      local child = node[key]
+      if child == nil then
+        child = {}
+        node[key] = child
+      end
+      node = child
+    end
+    local result = node[RESULT]
+    if result == nil then
+      result = compat.pack(func(...))
+      node[RESULT] = result
+    end
+    return unpack(result, 1, result.n)
   end
 end
 
@@ -1479,7 +1489,12 @@ end
 function flatten_deep(sequence, depth)
   local result = List{}
   local function helper(seq, d)
-    for _, v in seq do
+    -- A nested table may be a plain list, which is not an iterator.
+    local iterator, state, control = seq, nil, nil
+    if not core.is_callable(seq) then
+      iterator, state, control = compat.ipairs(seq)
+    end
+    for _, v in iterator, state, control do
       if type(v) == 'table' and (d == nil or d > 0) then
         helper(v, d and d - 1 or nil)
       else
@@ -1662,7 +1677,7 @@ function juxt(...)
   return function(...)
     local result = List{}
     for i = 1, fns.n do
-      result:insert(fns[i](...))
+      result:insert((fns[i](...)))
     end
     return result
   end
@@ -1819,7 +1834,7 @@ end
 --- Reduces a sequence from the right.
 -- @param sequence Input iterator or list
 -- @param f Binary function (accumulator, value) -> new accumulator
--- @param init Initial accumulator value
+-- @param init Initial accumulator value (default: the last element)
 -- @return The final accumulated value
 function reduce_right(sequence, f, init)
   local elements = List{}
@@ -1830,7 +1845,12 @@ function reduce_right(sequence, f, init)
     error('reduce_right of empty sequence with no initial value', 2)
   end
   local acc = init
-  for i = #elements, 1, -1 do
+  local last = #elements
+  if init == nil then
+    acc = elements[last]
+    last = last - 1
+  end
+  for i = last, 1, -1 do
     acc = f(acc, elements[i])
   end
   return acc
@@ -1860,7 +1880,7 @@ function zip_with(f, ...)
     for j = 1, #sequences do
       args[j] = sequences[j][i]
     end
-    result:insert(f(compat.unpack(args)))
+    result:insert((f(compat.unpack(args, 1, #sequences))))
   end
   return result
 end

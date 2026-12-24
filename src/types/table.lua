@@ -21,29 +21,21 @@ function Table:__isinstance(v)
   return type(v) == 'table'
 end
 
-local function contains(list, value)
-  for i=1, compat.len(list) do
-    local element = list[i]
-    if value == element then
-      return true
-    end
-  end
-  return false
-end
-
 function Table:__validate(schema, path, level, check_field)
   local properties = schema.properties
   local required = schema.required
   local exception_list = {}
+  for i = 1, required and compat.len(required) or 0 do
+    local key = required[i]
+    if self[key] == nil then
+      Table.insert(exception_list,
+                   SchemaMissingFieldException(path, key, level + 1))
+    end
+  end
   if properties then
     for key, property in compat.pairs(properties) do
       local value = self[key]
-      if value == nil then
-        if required and contains(required, key) then
-          Table.insert(exception_list,
-                       SchemaMissingFieldException(path, key, level + 1))
-        end
-      else
+      if value ~= nil then
         Table.insert(path, key)
         local successful, exception =
             check_field(property, value, path, level + 1)
@@ -53,9 +45,9 @@ function Table:__validate(schema, path, level, check_field)
         Table.remove(path)
       end
     end
-    if #exception_list > 0 then
-      return false, ExceptionGroup(exception_list, level + 1)
-    end
+  end
+  if #exception_list > 0 then
+    return false, ExceptionGroup(exception_list, level + 1)
   end
   return true
 end
@@ -65,8 +57,8 @@ local table_instance_metatable = {
 
   __call = function(self, state, control)
     control = next(self, control)
-    local value = self[control]
-    return value and control, value
+    if control == nil then return nil end
+    return control, self[control]
   end,
 }
 
@@ -128,7 +120,8 @@ function Table:deepcopy(destination)
   local visited = {}
 
   local function deepcopy_helper(src, dst)
-    if type(src) ~= 'table' then
+    -- A class is a type, not data: its proxy is its own metatable.
+    if type(src) ~= 'table' or rawequal(getmetatable(src), src) then
       return src
     end
 
@@ -139,23 +132,16 @@ function Table:deepcopy(destination)
 
     visited[src] = dst
 
-    -- Preserve metatable so typed objects retain their type after deep copy.
-    local mt = getmetatable(src)
-    if mt then
-      setmetatable(dst, mt)
+    -- Copy the raw fields, not what __pairs presents, and past any
+    -- __newindex.
+    for k, v in next, src do
+      rawset(dst, k, deepcopy_helper(v, {}))
     end
 
-    for k, v in compat.pairs(src) do
-      if type(v) == 'table' then
-        if visited[v] then
-          dst[k] = visited[v]
-        else
-          dst[k] = {}
-          deepcopy_helper(v, dst[k])
-        end
-      else
-        dst[k] = v
-      end
+    -- Preserve metatable so typed objects retain their type after deep copy.
+    local mt = compat.raw_getmetatable(src)
+    if mt then
+      setmetatable(dst, mt)
     end
 
     return dst
@@ -372,16 +358,32 @@ end
 -- @param b Second table
 -- @return true if both tables have the same structure and values
 function Table.deep_equal(a, b)
-  if a == b then return true end
-  if type(a) ~= 'table' or type(b) ~= 'table' then return false end
+  -- The pairs being compared further up: meeting one again means the
+  -- structures have cycled together without differing.
+  local comparing = {}
 
-  for k, v in compat.pairs(a) do
-    if not Table.deep_equal(v, b[k]) then return false end
+  local function equal(a, b)
+    if a == b then return true end
+    if type(a) ~= 'table' or type(b) ~= 'table' then return false end
+
+    local others = comparing[a]
+    if others == nil then
+      others = {}
+      comparing[a] = others
+    end
+    if others[b] then return true end
+    others[b] = true
+
+    for k, v in compat.pairs(a) do
+      if not equal(v, b[k]) then return false end
+    end
+    for k in compat.pairs(b) do
+      if a[k] == nil then return false end
+    end
+    return true
   end
-  for k in compat.pairs(b) do
-    if a[k] == nil then return false end
-  end
-  return true
+
+  return equal(a, b)
 end
 
 --- Safely accesses a nested value via a list of keys.
@@ -500,6 +502,10 @@ function Table:concat(sep, i, j)
       value = __tostring(value)
     end
 
+    if value == nil then
+      error(compat.format(
+        "invalid value (nil) at index %d in table for 'concat'", k), 2)
+    end
     parts[#parts + 1] = value
   end
 

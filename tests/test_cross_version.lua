@@ -107,6 +107,19 @@ describe('behaviour shared by every Lua version', function()
   end)
 end)
 
+describe('a collection and a plain table', function()
+  it('are unequal, not an error', function()
+    local collections = {
+      llx.Counter{1}, llx.DefaultDict(function() end), llx.Deque{1},
+      llx.Heap{1}, llx.OrderedDict{{1, 1}}, Set{1}, llx.path.Path('a'),
+    }
+    for _, collection in ipairs(collections) do
+      expect(collection == {1}).to.be_false()
+      expect({1} == collection).to.be_false()
+    end
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

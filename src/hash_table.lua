@@ -1,6 +1,7 @@
 -- Copyright 2024 Alexander Ames <Alexander.Ames@gmail.com>
 
 local class_module = require 'llx.class'
+local compat = require 'llx.compat'
 local environment = require 'llx.environment'
 local hash = require 'llx.hash'
 
@@ -8,17 +9,22 @@ local _ENV, _M = environment.create_module_environment()
 
 local class = class_module.class
 local core = require 'llx.core'
+local Table = require 'llx.types.table' . Table
+
+-- The raw key the buckets are stored under. A table no caller can name, so
+-- every other key goes through the metamethods below.
+local BUCKETS = {}
 
 --- Value-based key equality for hash table lookups.
--- Uses == for types with __eq or primitives, and falls
--- back to hash comparison for plain tables (which lack
--- __eq but are hashed by content).
+-- Uses == for types with __eq or primitives, and compares
+-- the contents of plain tables (which lack __eq but are
+-- hashed by content).
 local function _keys_equal(a, b)
   if a == b then return true end
   if type(a) == 'table' and type(b) == 'table'
       and not core.getmetafield(a, '__eq')
       and not core.getmetafield(b, '__eq') then
-    return hash.hash(a) == hash.hash(b)
+    return Table.deep_equal(a, b)
   end
   return false
 end
@@ -33,12 +39,19 @@ end
 -- Collisions are resolved by chaining: each bucket holds a
 -- list of {key, value} entries that are searched by equality.
 HashTable = class 'HashTable' {
-  __init = function(self)
+  __new = function()
+    return {[BUCKETS] = {}}
+  end,
+
+  __clone = function(self, copy)
+    rawset(copy, BUCKETS, {})
+    for k, v in compat.pairs(self) do copy[k] = v end
   end,
 
   __newindex = function(self, k, v)
     local hashed_key = hash.hash(k)
-    local bucket = rawget(self, hashed_key)
+    local buckets = rawget(self, BUCKETS)
+    local bucket = buckets[hashed_key]
     if v ~= nil then
       if bucket then
         for i = 1, #bucket do
@@ -49,7 +62,7 @@ HashTable = class 'HashTable' {
         end
         bucket[#bucket + 1] = {key = k, value = v}
       else
-        rawset(self, hashed_key, {{key = k, value = v}})
+        buckets[hashed_key] = {{key = k, value = v}}
       end
     else
       if bucket then
@@ -57,7 +70,7 @@ HashTable = class 'HashTable' {
           if _keys_equal(bucket[i].key, k) then
             table.remove(bucket, i)
             if #bucket == 0 then
-              rawset(self, hashed_key, nil)
+              buckets[hashed_key] = nil
             end
             return
           end
@@ -68,7 +81,8 @@ HashTable = class 'HashTable' {
 
   __index = function(self, k)
     local hashed_key = hash.hash(k)
-    local bucket = rawget(self, hashed_key)
+    local buckets = rawget(self, BUCKETS)
+    local bucket = buckets[hashed_key]
     if bucket then
       for i = 1, #bucket do
         if _keys_equal(bucket[i].key, k) then
@@ -76,16 +90,18 @@ HashTable = class 'HashTable' {
         end
       end
     end
-    return HashTable.__defaultindex(self, k)
+    return nil
   end,
 
   __pairs = function(self)
+    local buckets = rawget(self, BUCKETS)
     local hashed_key = nil
     local bucket_index = 0
     return function()
       while true do
         if hashed_key ~= nil then
-          local bucket = rawget(self, hashed_key)
+          local buckets = rawget(self, BUCKETS)
+    local bucket = buckets[hashed_key]
           if bucket then
             bucket_index = bucket_index + 1
             if bucket_index <= #bucket then
@@ -94,7 +110,7 @@ HashTable = class 'HashTable' {
             end
           end
         end
-        hashed_key = next(self, hashed_key)
+        hashed_key = next(buckets, hashed_key)
         bucket_index = 0
         if hashed_key == nil then
           return nil

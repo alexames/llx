@@ -121,6 +121,14 @@ Counter = class 'Counter' {
     return result
   end,
 
+  __clone = function(self, copy)
+    local contents = {}
+    for k, v in compat.pairs(rawget(self, '_counts')) do
+      contents[k] = v
+    end
+    rawset(copy, '_counts', contents)
+  end,
+
   __len = function(self)
     local n = 0
     for _ in compat.pairs(self._counts) do n = n + 1 end
@@ -128,6 +136,7 @@ Counter = class 'Counter' {
   end,
 
   __eq = function(self, other)
+    if self._counts == nil or other._counts == nil then return false end
     -- Equal if the same set of keys map to the same counts.
     -- Counts of zero are allowed and must match.
     for k, v in compat.pairs(self._counts) do
@@ -145,7 +154,10 @@ Counter = class 'Counter' {
     -- order is deterministic across runs without requiring a
     -- total order on user keys.
     local keys = {}
-    for k in compat.pairs(self._counts) do keys[#keys + 1] = k end
+    for k, count in compat.pairs(self._counts) do
+      -- A zero count equals an absent one.
+      if count ~= 0 then keys[#keys + 1] = k end
+    end
     table.sort(keys, function(a, b)
       return hash.hash(a) < hash.hash(b)
     end)

@@ -34,8 +34,8 @@ RegisteredFunction = class 'RegisteredFunction' {
   end,
 
   __hash = function(self, result)
-    result = hash.hash_value(result, self.name)
-    result = hash.hash_value(result, tostring(self._func))
+    result = hash.hash_value(self.name, result)
+    result = hash.hash_value(tostring(self._func), result)
     return result
   end,
 

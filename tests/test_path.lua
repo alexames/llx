@@ -283,6 +283,58 @@ describe('Path class', function()
   end)
 end)
 
+describe('Windows paths', function()
+  local path = llx.path
+
+  it('with a drive letter are absolute', function()
+    expect(path.is_absolute('C:/a')).to.be_true()
+    expect(path.is_absolute('C:\\a')).to.be_true()
+    expect(path.is_absolute('C:a')).to.be_false()
+    expect(path.is_absolute('\\\\server\\share')).to.be_true()
+  end)
+
+  it('normalize to forward slashes', function()
+    expect(path.normalize('C:\\a\\..\\b\\.\\c')).to.be_equal_to('C:/b/c')
+    expect(path.normalize('C:/..')).to.be_equal_to('C:/')
+    expect(path.normalize('C:a/..')).to.be_equal_to('C:')
+    expect(path.normalize('\\\\server\\share\\a'))
+      .to.be_equal_to('//server/share/a')
+  end)
+
+  it('join', function()
+    expect(path.join('C:/a', 'b')).to.be_equal_to('C:/a/b')
+    expect(path.join('C:\\a', 'b')).to.be_equal_to('C:/a/b')
+    expect(path.join('a', 'C:/b')).to.be_equal_to('C:/b')
+    expect(path.join('C:/a', '/b')).to.be_equal_to('C:/b')
+    expect(path.join('C:', 'a')).to.be_equal_to('C:a')
+  end)
+
+  it('split', function()
+    expect(path.dirname('C:\\a\\b.txt')).to.be_equal_to('C:/a')
+    expect(path.dirname('C:/a')).to.be_equal_to('C:/')
+    expect(path.basename('C:\\a\\b.txt')).to.be_equal_to('b.txt')
+    expect((path.splitext('C:\\a\\b.txt'))).to.be_equal_to('C:/a/b')
+    expect(table.concat(path.Path('C:\\a\\b'):parts(), '|'))
+      .to.be_equal_to('C:/|a|b')
+    expect(tostring(path.Path('C:/a'):with_name('b')))
+      .to.be_equal_to('C:/b')
+  end)
+
+  it('compare by what they name', function()
+    expect(path.Path('C:\\a') == path.Path('C:/a')).to.be_true()
+  end)
+end)
+
+describe('POSIX paths', function()
+  it('collapse repeated slashes', function()
+    local path = llx.path
+    expect(path.normalize('/a//b/')).to.be_equal_to('/a/b')
+    expect(path.normalize('///a')).to.be_equal_to('/a')
+    expect(path.dirname('/a')).to.be_equal_to('/')
+    expect(path.dirname('a')).to.be_equal_to('.')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

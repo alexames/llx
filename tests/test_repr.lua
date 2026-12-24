@@ -112,6 +112,24 @@ describe('repr', function()
   end)
 end)
 
+describe('repr of awkward tables', function()
+  it('brackets a key that is a reserved word', function()
+    expect(repr({['end'] = 1})).to.be_equal_to('{["end"]=1}')
+  end)
+
+  it('marks a cycle', function()
+    local t = {1}
+    t[2] = t
+    expect(repr(t)).to.be_equal_to('{1,{...}}')
+    expect(repr(t)).to.be_equal_to('{1,{...}}')
+  end)
+
+  it('repeats a table that is shared but not cyclic', function()
+    local shared = {1}
+    expect(repr({shared, shared})).to.be_equal_to('{{1},{1}}')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

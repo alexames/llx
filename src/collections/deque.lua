@@ -108,11 +108,20 @@ Deque = class 'Deque' {
     return self._storage[self._first + index - 1]
   end,
 
+  __clone = function(self, copy)
+    local contents = {}
+    for k, v in compat.pairs(rawget(self, '_storage')) do
+      contents[k] = v
+    end
+    rawset(copy, '_storage', contents)
+  end,
+
   __len = function(self)
     return self._last - self._first + 1
   end,
 
   __eq = function(self, other)
+    if self._storage == nil or other._storage == nil then return false end
     if compat.len(self) ~= compat.len(other) then return false end
     for i = 0, compat.len(self) - 1 do
       if self._storage[self._first + i]
