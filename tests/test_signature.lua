@@ -953,6 +953,20 @@ describe('Signature', function()
 
 end)
 
+describe('Signature with a Concatenate', function()
+  it('should be rejected as a field and as an entry', function()
+    local concat = types.Concatenate(Integer, types.ParamSpec('P'))
+    for _, args in ipairs{{params = concat, returns = {}},
+                          {params = {}, returns = concat},
+                          {params = {concat}, returns = {}}} do
+      local ok, err = pcall(Signature, args)
+      expect(ok).to.be_false()
+      expect(err.what:find('Concatenate is a type-level', 1, true))
+          .to_not.be_nil()
+    end
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

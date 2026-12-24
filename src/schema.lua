@@ -70,6 +70,26 @@ local function check_field(schema, value, path, level)
     error('nil schema type', 5)
   end
 
+  -- An exception keeps the path it is given, and the caller goes on to
+  -- change its own, so this field gets a copy.
+  local own_path = {}
+  for i = 1, #path do
+    own_path[i] = path[i]
+  end
+  path = own_path
+
+  -- A schema standing as the type reports its own failure.
+  local metatable = getmetatable(schema_type)
+  if type(metatable) == 'table'
+      and rawget(metatable, '__is_llx_schema') then
+    local successful, exception =
+        check_field(schema_type, value, path, level + 1)
+    if not successful then
+      return successful, exception
+    end
+    return check_constraints(value, schema, path, level)
+  end
+
   -- Validate that the value is of the correct type.
   if not isinstance(value, schema_type) then
     return false, exceptions.SchemaFieldTypeMismatchException(

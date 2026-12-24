@@ -130,6 +130,55 @@ describe('repr of awkward tables', function()
   end)
 end)
 
+describe('repr of numbers', function()
+  local compat = require 'llx.compat'
+
+  local function read_back(value)
+    return compat.load('return ' .. repr(value), 'repr', 't', {})()
+  end
+
+  it('should leave ordinary numbers as they are', function()
+    expect(repr(0.1)).to.be_equal_to(0.1)
+    expect(repr({0.1, 2.5, 1e100}))
+        .to.be_equal_to('{0.1,2.5,1e+100}')
+  end)
+
+  it('should read back as the same number', function()
+    for _, value in ipairs{0.1 + 0.2, 1 / 3, 2^53 - 1, 2^53, -2^60 - 2^10,
+                           math.huge, -math.huge} do
+      expect(read_back(value)).to.be_equal_to(value)
+      expect(compat.math_type(read_back(value)))
+          .to.be_equal_to(compat.math_type(value))
+    end
+    local nan = read_back(0 / 0)
+    expect(nan ~= nan).to.be_true()
+  end)
+end)
+
+describe('repr of deep tables', function()
+  local function nest(depth, innermost)
+    local t = innermost
+    for _ = 1, depth do t = {t} end
+    return t
+  end
+
+  it('should represent a table nested 250 deep', function()
+    expect(repr(nest(250, {})))
+        .to.be_equal_to(('{'):rep(251) .. ('}'):rep(251))
+  end)
+
+  it('should forget its tables when a __repr raises', function()
+    local failing = true
+    local t = nest(3, setmetatable({}, {__repr = function()
+      if failing then error('no repr') end
+      return 'ok'
+    end}))
+    expect(pcall(repr, t)).to.be_false()
+    failing = false
+    expect(repr(t)).to.be_equal_to('{{{ok}}}')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

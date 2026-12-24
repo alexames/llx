@@ -568,6 +568,70 @@ describe('schema validation of containers', function()
   end)
 end)
 
+describe('schema failure reports', function()
+  it('keeps the path of a nested failure', function()
+    local schema = Schema{type = Table, properties = {
+      a = {type = Table, properties = {b = {type = Integer}},
+           required = {'c'}}}}
+    local ok, err = matches_schema(schema, {a = {b = 'x'}}, true)
+    expect(ok).to.be_false()
+    local missing, mismatch =
+        require('llx.compat').unpack(err.exception_list[1].exception_list)
+    expect(table.concat(missing.path, '.')).to.be_equal_to('a')
+    expect(table.concat(mismatch.path, '.')).to.be_equal_to('a.b')
+  end)
+
+  it('gives the reason of a schema used as a type', function()
+    local positive = Schema{type = Integer, minimum = 1}
+    local schema = Schema{type = Table, properties = {a = {type = positive}}}
+    expect(matches_schema(schema, {a = 1}, true)).to.be_true()
+    local _, err = matches_schema(schema, {a = 0}, true)
+    expect(err.what:find('`a`: expected minimum', 1, true)).to_not.be_nil()
+    expect((matches_schema({type = positive, one_of = {1}}, 2, true)))
+        .to.be_false()
+  end)
+
+  it('reports a value with a protected metatable', function()
+    local locked = setmetatable({}, {__metatable = true})
+    local ok, err = matches_schema({type = Integer}, locked, true)
+    expect(ok).to.be_false()
+    expect(err.what:find('Integer expected, got Table', 1, true))
+        .to_not.be_nil()
+  end)
+end)
+
+describe('type_schemas', function()
+  local Union = llx.Union
+
+  it('applies an entry named for a number subtype', function()
+    local schema = Schema{type = Union{Integer, String}, type_schemas = {
+      Integer = {type = Integer, minimum = 0}}}
+    expect((matches_schema(schema, -5, true))).to.be_false()
+    expect(matches_schema(schema, 5, true)).to.be_true()
+    expect(matches_schema(schema, 'x', true)).to.be_true()
+  end)
+
+  it('applies every entry that names the value', function()
+    local schema = Schema{type = Union{Number, String}, type_schemas = {
+      Integer = {type = Integer, minimum = 0},
+      Number = {type = Number, maximum = 10}}}
+    expect((matches_schema(schema, -5, true))).to.be_false()
+    expect((matches_schema(schema, 11, true))).to.be_false()
+    expect(matches_schema(schema, -5.5, true)).to.be_true()
+  end)
+
+  it('applies the entry of a base class to a subclass', function()
+    local Base = llx.class 'Base' {}
+    local Derived = llx.class 'Derived' : extends(Base) {}
+    local schema = Schema{type = Union{Base, String}, type_schemas = {
+      Base = {type = Base, predicate = function(v) return v.ok end}}}
+    local good, bad = Derived(), Derived()
+    good.ok = true
+    expect(matches_schema(schema, good, true)).to.be_true()
+    expect((matches_schema(schema, bad, true))).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

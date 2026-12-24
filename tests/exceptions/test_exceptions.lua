@@ -837,6 +837,25 @@ describe('exception throwing', function()
   end)
 end)
 
+describe('exceptions without a string message', function()
+  it('should still be printable', function()
+    expect(ValueException():message()).to.be_equal_to('ValueException: ')
+    expect(tostring(ValueException())).to.contain('ValueException:')
+    expect(tostring(ValueException(true))).to.contain('true')
+  end)
+
+  it('should be accepted in a group, as should other values', function()
+    local group = ExceptionGroup{'plain', ValueException(), Exception('e')}
+    expect(group.what).to.be_equal_to('plain\n  ' .. tostring(
+        group.exception_list[2]) .. '\n  e')
+  end)
+
+  it('should name path keys that are not strings', function()
+    expect(SchemaException({'a', true, 2}, 'why').what)
+        .to.be_equal_to('error at `a.true.2`: why')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -184,6 +184,32 @@ describe('getclass', function()
   end)
 end)
 
+describe('getclass of protected metatables', function()
+  it('should return types.Table where __metatable is not a table',
+      function()
+    for _, shown in ipairs{'locked', true, false, 1} do
+      local locked = setmetatable({}, {__metatable = shown})
+      expect(getclass(locked)).to.be_equal_to(types.Table)
+    end
+  end)
+end)
+
+describe('class_keys', function()
+  local class_keys = require 'llx.getclass' . class_keys
+
+  it('should list a class and its ancestors, narrowest first', function()
+    local Base = class 'Base' {}
+    local Derived = class 'Derived' : extends(Base) {}
+    expect(table.concat(class_keys(Derived()), ' '))
+        .to.be_equal_to('Derived Base')
+  end)
+
+  it('should list the subtype of a number before Number', function()
+    expect(table.concat(class_keys(1), ' ')).to.be_equal_to('Integer Number')
+    expect(table.concat(class_keys(1.5), ' ')).to.be_equal_to('Float Number')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

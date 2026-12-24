@@ -2348,6 +2348,103 @@ describe('TypeVarTuple/Unpack unification in signature_compatible',
   end)
 end)
 
+describe('is_subtype of schemas, against the values they accept', function()
+  local Schema = llx.Schema
+
+  it('should demand every required name', function()
+    local demands = Schema{type = Table, required = {'x'}}
+    expect(is_subtype(Schema{type = Table}, demands)).to.be_false()
+    expect(is_subtype(Schema{type = Table, required = {'x', 'y'}}, demands))
+        .to.be_true()
+  end)
+
+  it('should demand a prefix given without items', function()
+    local prefix = Schema{type = List, prefix_items = {{type = Integer}}}
+    expect(is_subtype(List, prefix)).to.be_false()
+    expect(is_subtype(Schema{type = List}, prefix)).to.be_false()
+    expect(is_subtype(prefix, Schema{
+        type = List, prefix_items = {{type = Number}}})).to.be_true()
+    expect(is_subtype(Schema{type = List, items = {type = Integer}}, prefix))
+        .to.be_true()
+  end)
+
+  it('should hold a prefix to the items of the other side', function()
+    local integers = Schema{type = List, items = {type = Integer}}
+    expect(is_subtype(
+        Schema{type = List, items = {type = Integer},
+               prefix_items = {{type = String}}}, integers)).to.be_false()
+    expect(is_subtype(
+        Schema{type = List, items = {type = Integer},
+               prefix_items = {{type = Integer}, {type = String}}},
+        Schema{type = List, items = {type = Integer},
+               prefix_items = {{type = Integer}}})).to.be_false()
+  end)
+
+  it('should accept a matcher with a protected metatable', function()
+    for _, shown in ipairs{'locked', true, 1} do
+      local matcher = setmetatable(
+          {__name = 'Locked', __isinstance = function() return false end},
+          {__metatable = shown})
+      expect(is_subtype(matcher, Integer)).to.be_false()
+      expect(is_subtype(matcher, Any)).to.be_true()
+    end
+  end)
+end)
+
+describe('is_subtype with Concatenate', function()
+  local Concatenate, ParamSpec = matchers.Concatenate, matchers.ParamSpec
+  local P, Q = ParamSpec('P'), ParamSpec('Q')
+  local T = matchers.TypeVar('T')
+
+  it('should split a concrete parameter list', function()
+    local generic = Callable(Concatenate(Integer, P), {String})
+    expect(is_subtype(generic, Callable({Integer, String}, {String})))
+        .to.be_true()
+    expect(is_subtype(generic, Callable({Integer}, {String}))).to.be_true()
+    expect(is_subtype(generic, Callable({String}, {String}))).to.be_false()
+    expect(is_subtype(generic, Callable({}, {String}))).to.be_false()
+    expect(is_subtype(generic, Callable({VARARG}, {String}))).to.be_false()
+    expect(is_subtype(Callable({Integer, String}, {String}), generic))
+        .to.be_false()
+    expect(is_subtype(generic, Callable(AnyParams, {String}))).to.be_true()
+  end)
+
+  it('should relate the decorator that drops an argument', function()
+    local decorator = Callable({Callable(Concatenate(Integer, P), {T})},
+                               {Callable(P, {T})})
+    local function concrete(params)
+      return Callable({Callable({Integer, String}, {Number})},
+                      {Callable(params, {Number})})
+    end
+    expect(is_subtype(decorator, concrete{String})).to.be_true()
+    expect(is_subtype(decorator, concrete{Number})).to.be_false()
+    expect(is_subtype(decorator, concrete{Integer, String})).to.be_false()
+  end)
+
+  it('should substitute a ParamSpec captured earlier', function()
+    local decorator = Callable({Callable(P, {T})},
+                               {Callable(Concatenate(String, P), {T})})
+    local function concrete(params)
+      return Callable({Callable({Integer}, {Number})},
+                      {Callable(params, {Number})})
+    end
+    expect(is_subtype(decorator, concrete{String, Integer})).to.be_true()
+    expect(is_subtype(decorator, concrete{String, Boolean})).to.be_false()
+    expect(is_subtype(decorator, concrete{String})).to.be_false()
+  end)
+
+  it('should relate the same shape over another ParamSpec', function()
+    expect(is_subtype(Callable(Concatenate(Integer, P), {String}),
+                      Callable(Concatenate(Integer, Q), {String})))
+        .to.be_true()
+    expect(is_subtype(Callable(P, {String}),
+                      Callable(Concatenate(Integer, Q), {String})))
+        .to.be_true()
+    expect(is_subtype(Callable(Concatenate(Integer, P), {String}),
+                      Callable(Q, {String}))).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -4588,6 +4588,121 @@ describe('TypeVarTuple', function()
   end)
 end)
 
+describe('Callable with a Concatenate', function()
+  local concat = matchers.Concatenate(Integer, matchers.ParamSpec('P'))
+
+  it('should accept any raw function', function()
+    local matcher = Callable(concat, {String})
+    expect(isinstance(function(a, b) end, matcher)).to.be_true()
+    expect(isinstance(1, matcher)).to.be_false()
+    expect(tostring(matcher))
+        .to.be_equal_to('Callable<Concatenate(Integer, P) -> (String)>')
+    expect(pcall(Callable, concat, {}, {strict = true})).to.be_false()
+  end)
+
+  it('should reject a Concatenate as a list entry', function()
+    expect(pcall(Union, {concat})).to.be_false()
+    expect(pcall(Callable, {concat}, {})).to.be_false()
+  end)
+end)
+
+describe('ListOf a list that reads through __index', function()
+  it('should check the elements', function()
+    local function view(list)
+      return setmetatable({}, {__index = list,
+                               __len = function() return #list end})
+    end
+    expect(isinstance(view{'a'}, ListOf(Integer))).to.be_false()
+    expect(isinstance(view{1}, ListOf(Integer))).to.be_true()
+  end)
+end)
+
+describe('matchers built from a nil type', function()
+  it('should be rejected', function()
+    for _, build in ipairs{
+      function() return ListOf(nil) end,
+      function() return SetOf(nil) end,
+      function() return Dict(String, nil) end,
+      function() return Optional() end,
+      function() return Optional{} end,
+      function() return Union{Integer, nil, String} end,
+    } do
+      local ok, err = pcall(build)
+      expect(ok).to.be_false()
+      expect(err.what:find('expected a type, got nil', 1, true))
+          .to_not.be_nil()
+    end
+  end)
+end)
+
+describe('NewType over a container', function()
+  it('should give the length of the payload', function()
+    local Brand = matchers.NewType('Brand', TupleValue)
+    expect(compat.len(Brand(TupleValue{1, 2, 3}))).to.be_equal_to(3)
+  end)
+
+  it('should iterate the payload', function()
+    local Brand = matchers.NewType('Brand', Table)
+    local seen = {}
+    for k, v in compat.pairs(Brand{x = 1}) do seen[k] = v end
+    expect(seen.x).to.be_equal_to(1)
+    expect(llx.Table.size(seen)).to.be_equal_to(1)
+    for _ in compat.pairs(matchers.NewType('Name', String)('bob')) do
+      error('a string has no fields')
+    end
+  end)
+
+  it('should compare payloads of different classes', function()
+    local function comparable(name)
+      return llx.class(name) {__eq = function() return true end}
+    end
+    local Brand = matchers.NewType('Brand', Any)
+    expect(Brand(comparable 'A' ()) == Brand(comparable 'B' ()))
+        .to.be_true()
+  end)
+end)
+
+describe('repr / parse of every form', function()
+  local repr = llx.repr
+
+  it('should not drop a parameter list it cannot spell', function()
+    local P = matchers.ParamSpec('P')
+    expect(repr(Callable(AnyParams, {Integer})))
+        .to.be_equal_to('Callable(AnyParams, {Integer})')
+    expect(isinstance(print, matchers.parse(
+        repr(Callable(AnyParams, {Integer}))))).to.be_true()
+    expect(pcall(repr, Callable(P, {}))).to.be_false()
+    expect(pcall(repr, Callable(matchers.Concatenate(Integer, P), {})))
+        .to.be_false()
+    expect(pcall(repr, ListOf(matchers.TypeVar('T')))).to.be_false()
+  end)
+
+  it('should round-trip every built-in type', function()
+    for _, name in ipairs{'Table', 'Function', 'Thread', 'Userdata',
+                          'List', 'Set'} do
+      local text = repr(ListOf(llx[name]))
+      expect(text).to.be_equal_to('ListOf(' .. name .. ')')
+      expect(matchers.parse(text).element_type).to.be_equal_to(llx[name])
+    end
+  end)
+
+  it('should round-trip Protocol fields of any name', function()
+    local protocol = matchers.parse(repr(
+        Protocol{Integer, ['end'] = String, ['a b'] = Boolean, x = Nil}))
+    expect(protocol.fields[1]).to.be_equal_to(Integer)
+    expect(protocol.fields['end']).to.be_equal_to(String)
+    expect(protocol.fields['a b']).to.be_equal_to(Boolean)
+    expect(protocol.fields.x).to.be_equal_to(Nil)
+  end)
+
+  it('should round-trip Literal numbers', function()
+    for _, value in ipairs{math.huge, -math.huge, 0.1 + 0.2, 2^53 - 1} do
+      expect(isinstance(value, matchers.parse(repr(Literal{value}))))
+          .to.be_true()
+    end
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
