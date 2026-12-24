@@ -8,11 +8,13 @@
 
 ---@class llx.exceptions
 ---@field Exception fun(what: string, level?: integer): llx.Exception
+---@field AttributeError fun(what: string, level?: integer): llx.AttributeError
 ---@field ExceptionGroup fun(exception_list: llx.Exception[], level?: integer): llx.ExceptionGroup
 ---@field IndexError fun(what: string, level?: integer): llx.IndexError
 ---@field InvalidArgumentException fun(argument_index: integer|string, failure_reason: string, level?: integer): llx.InvalidArgumentException
 ---@field InvalidArgumentTypeException fun(argument_index: integer|string, expected_type: any, actual_type: any, level?: integer): llx.InvalidArgumentTypeException
 ---@field NotImplementedException fun(what: string, level?: integer): llx.NotImplementedException
+---@field OverloadResolutionException fun(candidates: table[], exception_list: llx.Exception[], level?: integer): llx.OverloadResolutionException
 ---@field RuntimeError fun(what: string, level?: integer): llx.RuntimeError
 ---@field SchemaException fun(path: any[], failure_reason: string, level?: integer): llx.SchemaException
 ---@field SchemaFieldTypeMismatchException fun(path: any[], expected_type: any, actual_type: any, level?: integer): llx.SchemaFieldTypeMismatchException
@@ -35,6 +37,12 @@ function Exception:message() end
 
 ---@class llx.ExceptionGroup : llx.Exception
 ---@field exception_list llx.Exception[]
+
+-- Raised by an Overload none of whose signatures accepts a call.
+---@class llx.OverloadResolutionException : llx.ExceptionGroup
+---@field candidates table[]
+
+---@class llx.AttributeError : llx.Exception
 
 ---@class llx.IndexError : llx.Exception
 

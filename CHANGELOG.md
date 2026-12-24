@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `expect_extend` is exported from `llx.unit` and its test environment.
+- `type_switch` takes a `[default]` handler, and `switch` returns what
+  the handler returns.
+- `Set` and `Heap` instances are iterators, as `List` and `Deque` are, so
+  `List(set)`, `Seq(heap)` and `for element in set` work.
+- `Heap`, `nlargest` and `nsmallest` accept an iterator, and `Heap(heap)`
+  copies a heap with its comparator.
+- `repr.is_identifier` and `getclass.class_keys`.
 - `llx.bytecode.lua53`, a reader for Lua 5.3 chunks, which
   `llx.bytecode.read_bytes` uses when running on 5.3.
 - `llx.path` understands Windows drive letters, UNC shares and
@@ -42,6 +50,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `run_unit_tests` runs the `global_before_all` and `global_after_all`
+  hooks, which only `run_tests` ran. One that raises fails the run.
+- Several hooks of one kind in a `describe` block all run, in order. The
+  last one used to replace the others.
+- A `Mock` records a call before running its implementation, so a call
+  that raises is in the history.
+- The Lua 5.4 and 5.5 bytecode readers reject chunks of other versions.
+- A type that defines `__hash` no longer has its name mixed into the
+  hash, so values that compare equal across types, such as `Tuple{1}`
+  and `List{1}`, hash alike. Their hash values differ from before.
+- Instances of different dataclasses or namedtuples are never equal, and
+  a `Tuple` equals only a `Tuple`, a `List` or a plain list.
+- A dataclass raises for an unknown keyword or an extra argument, takes
+  any table that has a metatable as a value rather than as keywords, and
+  its `replace` returns an instance of the subclass it is called on.
+- `tointeger` raises `ValueException` for NaN, infinities and numbers
+  outside 64 bits.
+- `Config` rejects a field named like one of its methods.
+- `truthy` is false for every empty collection.
+- `functional.cartesian_product` returns one iterator that yields an
+  index first, like `permutations`, rather than an iterator, a state and
+  a table of positions.
+- `functional.take_nth` raises for a step below 1, `List:sub` for a step
+  of 0 and `mathx.gcd` for an argument that is not a whole number.
+- `Seq` raises for a map such as a `Counter`, which it read as empty.
+- `ListOf(nil)`, `Optional()` and a `Union` with a nil entry raise when
+  built. `repr` of a matcher holding a TypeVar, ParamSpec or Concatenate
+  raises rather than describing another type.
+- `check_arguments` checks the parameters of its caller only, not its
+  other locals. A type given by name accepts instances of subclasses, and
+  `'Integer'` and `'Float'` accept numbers of that kind.
+- Every `type_schemas` entry that names a value's class or an ancestor
+  applies to it.
+- `List:rotate_left` and `rotate_right` always return a new List.
+- `Path` methods ignore trailing slashes, and reading or writing a file
+  raises when the read, write or close fails, not only the open.
+- `StringView` clamps its bounds to the string, and equals only strings
+  and other views.
+- `tostringf` writes infinities, NaN and inexact numbers as Lua source,
+  a class by its name, and a table inside itself as `{...}`.
+- A traced function that returns nil yields a `TracedValue` holding nil,
+  and calling an invocation graph uses the arguments it is given.
 - `llx.strict.lock_global_table` leaves the global table as it is when
   its metatable already has a `__newindex` or is protected by
   `__metatable`: the host already decides what a global write does.
@@ -69,6 +119,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `before_all` and `after_all` never ran for a block holding only nested
+  blocks, and one that raised did not fail the tests nested further in.
+- A spy stayed installed for later tests when `before_each` raised, and
+  restoring one left a copy of an inherited method on the instance.
+- `match_table` for tables that share a subtable, `be_empty` for
+  collections, `have_been_called_with` for function arguments,
+  `respond_to`, `have_keys` and `yield_values`.
+- A `catch` clause with no handler hid the original error.
+- `llx.bytecode` readers failed on files under four bytes, left the
+  source of nested functions nil on 5.3 and 5.4, and showed the method
+  name of a 5.5 `OP_SELF` as a register.
+- A class with several bases lost the properties and customized `__index`
+  of all but the first that had one, and resolved methods in the wrong
+  order. Chained `extends` calls dropped the earlier bases.
+- A subclass field hides an inherited property whether or not the
+  subclass declares properties of its own.
+- `with` passed the body's first result to `__close` as an error, and
+  methods called through `closing` wrote to the wrapper.
+- `HashTable` skipped colliding entries when one was removed during
+  iteration.
+- `hash` overflowed the stack on a table inside itself.
+- `pairs` and `repr` showed the internals of `Tuple`, namedtuples,
+  frozen dataclasses and `Proxy` rather than their contents.
+- A `Config` default that is a table was shared with the live value.
+- `core.collect` returned nothing for `values` and `ivalues`.
+- `compat.format` cut a `%s` value at a `\0` on Lua 5.1 and 5.2.
+- `compat.equals`, `hash` and `truthy` for LuaJIT 64-bit integers.
+- After `require 'llx'`, `s:method()` on any string in the program took
+  several times longer than it needed to.
+- `functional.zip` and `zip_packed` repeated elements of an input that
+  relies on its own control value, such as `filter` over a `List`.
+- `functional.zip`, `flatmap`, `flatten`, `enumerate` and `tap` stopped
+  at a false control value, which `group_by` yields for a false key.
+- `functional.zip`, `zip_packed`, `star_map` and `zip_with` never ended
+  when given no sequences; `interleave` raised.
+- `functional.map`, `zip` and `star_map` lost the values after a nil one.
+- `distinct`, `unique` and `unique_justseen` took a false key as none.
+- `functional.range` and `range_inclusive` never ended at the largest
+  number.
+- `functional.split_when` compared the predicate's results rather than
+  their truth. `compose()` and `pipe()` raised when called.
+- Constructing a `Deque`, `Heap`, `Counter`, `OrderedDict` or `Set` from
+  another collection lost its elements or raised.
+- `Counter{[1] = 2, a = 3}` was read as a sequence, and
+  `Counter:most_common(-1)` never ended.
+- Equal `Counter`s and `DefaultDict`s could hash differently, and equal
+  `Heap`s with items of equal priority could compare unequal.
+- `OrderedDict` kept a phantom entry for a key it rejected, and visited
+  entries deleted during iteration.
+- `Result`, `Option`, the collections, `List:contains`, `Table.find` and
+  `Table.ifind` compare the values they hold alike on every Lua version.
+- `mathx.round` for very large and very precise numbers, `divmod` for
+  infinite and very small divisors, `wrap_around` just below its lower
+  bound, and `mean` and `median` of integers near the largest.
+- `check_arguments` raised in every variadic function on Lua 5.1 and 5.5,
+  and anywhere when called in a loop.
+- `is_subtype` accepted schemas whose `required` or `prefix_items` the
+  subtype does not enforce.
+- `Concatenate` matches concrete signatures and raw functions.
+- `ListOf` ignored elements read through `__index` before Lua 5.3.
+- `parse(repr(matcher))` for `Table`, `List`, `Set`, `Function`, `Thread`,
+  `Userdata`, `AnyParams`, protocols with keys that are not identifiers,
+  and literals that need more digits.
+- `getclass`, `cast`, `isinstance` and schemas raised for a value whose
+  `__metatable` is not a table.
+- `SchemaException.path` was empty after a nested failure, and an
+  exception without a string message could not be printed.
+- Equal generic aliases hash alike. `NewType` values forward their length
+  and iteration on every version.
+- `repr` raised for tables nested about 200 deep.
+- Tracing dropped arguments and results from the first nil on.
+- `list:extend(list)` never ended.
+- `pretty.format` took time exponential in the depth of a string holding
+  a newline, and `trim` and `rtrim` time quadratic in inner whitespace.
+- `string * object` hid the object's own `__mul`.
+- `split` and `replace` for text holding `\0` on Lua 5.1 and LuaJIT.
+- `path.splitext('..')` found a suffix, and `path.dirname('/a//b')` kept
+  a trailing slash.
+- `Number` schema bounds accepted NaN.
+- `dump_value` dropped boolean and table keys, and `tostringf` the values
+  of a table with both holes and a key 0.
 - Without the debug library, `repr`, `hash`, `is_callable`, `clone`,
   `isinstance` and others work on llx classes and instances, and no longer
   raise on a value whose metatable is protected.
@@ -931,5 +1062,5 @@ dependencies.
   yet parse chunks emitted by the final Lua 5.5.0 release (`integer format
   mismatch`). All other modules are fully compatible with Lua 5.4 and 5.5.
 
-[Unreleased]: https://github.com/alexames/llx/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/alexames/llx/compare/v3.1.1...HEAD
 [1.0.0]: https://github.com/alexames/llx/releases/tag/v1.0.0

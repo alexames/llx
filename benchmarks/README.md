@@ -6,7 +6,8 @@ Not a load test, not a comparison against other libraries — just
 
 ## Running
 
-After installing llx with `luarocks make --local`:
+After installing llx with
+`luarocks make --local llx-scm-1.rockspec`:
 
 ```sh
 eval "$(luarocks-5.4 path)"

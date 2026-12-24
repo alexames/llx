@@ -17,9 +17,15 @@
 ---@field Schema fun(schema: table): llx.Schema
 ---@field matches_schema fun(schema: llx.Schema, value: any, nothrow?: boolean): boolean, llx.Exception?
 ---@field enum fun(name: string): fun(t: table): table
----@field repr fun(value: any): string
+---@field Flag fun(name: string): fun(t: table): table
+---@field repr fun(value: any): string|number
+---@field is_identifier fun(s: any): boolean
 ---@field tointeger fun(value: any): integer?
----@field tostringf fun(formatter: any, ...: any): string
+---@field tostringf fun(value: any, style?: table): string
+---@field styles table<string, table>
+---@field StringFormatter any
+---@field TypeVerbosity any
+---@field default_formatter fun(self: any, value: any)
 ---@field lock_global_table fun(): table
 ---@field cast fun(value: any, type_checker: any): any
 ---@field try_cast fun(value: any, type_checker: any): llx.Result
@@ -30,7 +36,34 @@
 ---@field getclass fun(value: any): table?
 ---@field describe_value fun(value: any): string
 ---@field is_class_object fun(value: any): boolean
----@field main_file fun(): boolean
+---@field class_keys fun(value: any): any[]
+---@field main_file fun(level?: integer): boolean
+-- Functions flattened from llx.core
+---@field noop fun(...: any): any ...
+---@field cond fun(pairs: table[]): function
+---@field nonnil fun(value: any): boolean
+---@field even fun(v: number): boolean
+---@field odd fun(v: number): boolean
+---@field is_nil fun(value: any): boolean
+---@field is_boolean fun(value: any): boolean
+---@field is_number fun(value: any): boolean
+---@field is_string fun(value: any): boolean
+---@field is_table fun(value: any): boolean
+---@field is_function fun(value: any): boolean
+---@field is_callable fun(value: any): boolean
+---@field collect fun(iterator: function): llx.List
+---@field values fun(t: table): function
+---@field ivalues fun(t: table): function
+---@field lesser fun(a: any, b: any): any
+---@field greater fun(a: any, b: any): any
+---@field cmp fun(a: any, b: any): integer
+---@field clone fun(v: any): any
+---@field times fun(n: integer, f: fun(index: integer): any): llx.List
+---@field metamethod_args fun(class: table, self: any, other: any): any, any
+---@field printf fun(fmt: string, ...: any)
+---@field getmetafield fun(t: any, k: string): any
+---@field script_path fun(level?: integer): string
+---@field tovalue fun(s: string): any
 -- Type checkers (flattened from llx.types)
 ---@field Boolean any
 ---@field Float any
@@ -50,6 +83,14 @@
 ---@field ListOf fun(element_type: any): any
 ---@field SetOf fun(element_type: any): any
 ---@field Protocol fun(fields: table<string, any>): any
+---@field Concatenate fun(...: any): any
+---@field is_concatenate fun(value: any): boolean
+---@field Dynamic any
+---@field GenericAlias any
+---@field parse fun(expr: string, env?: table): any
+---@field matcher_kind fun(value: any): string?
+---@field get_origin fun(value: any): any
+---@field get_args fun(value: any): any
 ---@field Callable fun(param_types: table, return_types?: table, options?: table): any
 ---@field AnyParams any
 ---@field is_any_params fun(value: any): boolean
@@ -68,6 +109,12 @@
 ---@field is_unpack fun(value: any): boolean
 ---@field enter_type_var_scope fun(scope?: table): table
 ---@field exit_type_var_scope fun()
+---@field save_type_var_bindings fun(): any
+---@field restore_type_var_bindings fun(snapshot: any)
+---@field bind_param_spec fun(param_spec: any, param_list: any)
+---@field lookup_param_spec fun(param_spec: any): any
+---@field bind_type_var_tuple fun(type_var_tuple: any, type_sequence: any)
+---@field lookup_type_var_tuple fun(type_var_tuple: any): any
 ---@field Rest fun(element_type: any): any
 ---@field is_rest fun(value: any): boolean
 ---@field Lazy fun(thunk: fun(): any): any
@@ -88,6 +135,8 @@
 ---@field Deque llx.Deque
 ---@field Heap llx.Heap
 ---@field OrderedDict llx.OrderedDict
+---@field nlargest fun(sequence: any, n: integer): any[]
+---@field nsmallest fun(sequence: any, n: integer): any[]
 -- Top-level factories and sum types
 ---@field namedtuple fun(name: string, fields: string[]): llx.NamedTuple
 ---@field dataclass fun(name: string, fields: llx.dataclass.field[], opts?: llx.dataclass.opts): llx.DataclassClass

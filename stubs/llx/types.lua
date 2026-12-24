@@ -10,6 +10,7 @@
 
 ---@class llx.List
 ---@operator len: integer
+---@operator call: any
 ---@operator concat(llx.List): llx.List
 ---@operator mul(integer): llx.List
 ---@operator shl(integer): llx.List
@@ -100,6 +101,12 @@ function List:first() end
 function List:last() end
 ---@return boolean
 function List:is_empty() end
+---@param n integer
+---@return llx.List
+function List:rotate_left(n) end
+---@param n integer
+---@return llx.List
+function List:rotate_right(n) end
 -- Inherited from Table
 ---@param pos_or_value any
 ---@param value? any
@@ -113,11 +120,13 @@ function List:remove(pos) end
 --
 -- Unordered collection of unique values. Set operations are also
 -- exposed as bitwise operators: `|` union, `-` difference,
--- `&` intersection, `~` symmetric_difference.
+-- `&` intersection, `~` symmetric_difference. Calling a Set iterates it,
+-- in no particular order: `for element in set do`.
 -- ---------------------------------------------------------------------------
 
 ---@class llx.Set
 ---@operator len: integer
+---@operator call: any
 ---@operator bor(llx.Set): llx.Set
 ---@operator sub(llx.Set): llx.Set
 ---@operator band(llx.Set): llx.Set

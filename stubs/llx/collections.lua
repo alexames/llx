@@ -6,12 +6,10 @@
 
 ---@class llx.Deque
 ---@operator len: integer
+---@operator call: any
 ---@overload fun(iterable?: table|fun()): llx.Deque
 local Deque = {}
 
----@param iterable? table|fun()
----@return llx.Deque
-function Deque.new(iterable) end
 ---@param value any
 ---@return llx.Deque
 function Deque:push_right(value) end
@@ -154,8 +152,10 @@ function DefaultDict:clear() end
 -- Heap
 -- ---------------------------------------------------------------------------
 
+-- Calling a Heap iterates it, in no particular order: `for _, v in heap do`.
 ---@class llx.Heap
 ---@operator len: integer
+---@operator call: any
 ---@overload fun(opts?: table): llx.Heap
 local Heap = {}
 
