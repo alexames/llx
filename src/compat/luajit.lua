@@ -25,23 +25,25 @@ local function unsigned(value)
   return value % TWO_32
 end
 
-function M.band(a, b) return unsigned(bit.band(a, b)) end
-function M.bor(a, b) return unsigned(bit.bor(a, b)) end
-function M.bxor(a, b) return unsigned(bit.bxor(a, b)) end
-function M.bnot(a) return unsigned(bit.bnot(a)) end
+-- The operands are reduced first because the bit library leaves its
+-- result undefined for a number beyond +/-2^51.
+function M.band(a, b) return unsigned(bit.band(a % TWO_32, b % TWO_32)) end
+function M.bor(a, b) return unsigned(bit.bor(a % TWO_32, b % TWO_32)) end
+function M.bxor(a, b) return unsigned(bit.bxor(a % TWO_32, b % TWO_32)) end
+function M.bnot(a) return unsigned(bit.bnot(a % TWO_32)) end
 
 -- bit.lshift and bit.rshift reduce the count modulo 32; the portable
 -- versions treat 32 or more as shifting every bit out, and so do these.
 function M.lshift(a, n)
   if n < 0 then return M.rshift(a, -n) end
   if n >= 32 then return 0 end
-  return unsigned(bit.lshift(a, n))
+  return unsigned(bit.lshift(a % TWO_32, n))
 end
 
 function M.rshift(a, n)
   if n < 0 then return M.lshift(a, -n) end
   if n >= 32 then return 0 end
-  return unsigned(bit.rshift(a, n))
+  return unsigned(bit.rshift(a % TWO_32, n))
 end
 
 --- The number of fixed parameters a function declares and whether it

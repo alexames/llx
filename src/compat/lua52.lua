@@ -95,17 +95,28 @@ M.unpack = portable.make_unpack(table.unpack, M.len)
 local bit32_library =
     portable.optional_global(function() return bit32 end)
 if bit32_library then
-  M.band = bit32_library.band
-  M.bor = bit32_library.bor
-  M.bxor = bit32_library.bxor
-  M.bnot = bit32_library.bnot
+  -- The operands are reduced first because how bit32 converts a number
+  -- too large for 32 bits depends on how the interpreter was built.
+  local TWO_32 = 4294967296
+  M.band = function(a, b)
+    return bit32_library.band(a % TWO_32, b % TWO_32)
+  end
+  M.bor = function(a, b)
+    return bit32_library.bor(a % TWO_32, b % TWO_32)
+  end
+  M.bxor = function(a, b)
+    return bit32_library.bxor(a % TWO_32, b % TWO_32)
+  end
+  M.bnot = function(a)
+    return bit32_library.bnot(a % TWO_32)
+  end
   M.lshift = function(a, n)
     if n >= 32 or n <= -32 then return 0 end
-    return bit32_library.lshift(a, n)
+    return bit32_library.lshift(a % TWO_32, n)
   end
   M.rshift = function(a, n)
     if n >= 32 or n <= -32 then return 0 end
-    return bit32_library.rshift(a, n)
+    return bit32_library.rshift(a % TWO_32, n)
   end
 end
 
