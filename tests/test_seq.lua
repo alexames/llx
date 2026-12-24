@@ -255,6 +255,31 @@ describe('Seq', function()
   end)
 end)
 
+describe('Seq over a source that keeps no position', function()
+  local List = llx.List
+
+  local function double(v) return v * 2 end
+
+  it('advances through a List', function()
+    expect(Seq(List{1, 2, 3}):map(double):collect())
+      .to.be_equal_to(List{2, 4, 6})
+    expect(Seq(List{1, 2, 3}):drop(1):take(1):collect())
+      .to.be_equal_to(List{2})
+    expect(Seq(List{1, 2}):flat_map(function(v) return List{v, v} end)
+      :collect()).to.be_equal_to(List{1, 1, 2, 2})
+  end)
+
+  it('advances through a functional iterator over a List', function()
+    local odd = llx.functional.filter(llx.odd, List{1, 2, 3})
+    expect(Seq(odd):map(double):collect()).to.be_equal_to(List{2, 6})
+  end)
+
+  it('advances through a Deque', function()
+    expect(Seq(llx.Deque{1, 2}):map(double):collect())
+      .to.be_equal_to(List{2, 4})
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

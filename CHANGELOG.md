@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Seq` over a `List` or a `functional` iterator advances, where its lazy
+  operations repeated the first element forever.
 - `memoize` and the `cache` decorator tell apart calls whose arguments
   differ in type, count or nils, and keep every return value.
 - `functional`: `cartesian_product` of an empty sequence is empty;
