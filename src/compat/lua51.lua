@@ -15,7 +15,6 @@ for name, value in pairs(portable) do
   M[name] = value
 end
 
-local debug_library = portable.debug_library
 local raw_getmetatable = portable.raw_getmetatable
 local optional_global = portable.optional_global
 local load_function = optional_global(function() return load end)
@@ -40,7 +39,7 @@ function M.pack(...)
 end
 
 --- Loads a chunk with Lua 5.2's load signature. nil where the host
--- left out `loadstring`, as a sandbox does.
+-- left out both `loadstring` and `load`, as a sandbox does.
 -- @param chunk A string, or a function returning successive pieces.
 -- @param chunkname The name error messages report for the chunk.
 -- @param mode Ignored: Lua 5.1 cannot refuse text or binary chunks.
@@ -48,8 +47,16 @@ end
 -- @return The compiled function, or nil and an error message.
 function M.load(chunk, chunkname, mode, env)
   local loaded, err
-  if type(chunk) == 'string' then
+  if type(chunk) == 'string' and loadstring_function then
     loaded, err = loadstring_function(chunk, chunkname)
+  elseif type(chunk) == 'string' then
+    -- Lua 5.1's load takes only a function that returns the pieces.
+    local piece = chunk
+    loaded, err = load_function(function()
+      local next_piece = piece
+      piece = nil
+      return next_piece
+    end, chunkname or chunk)
   elseif load_function then
     loaded, err = load_function(chunk, chunkname)
   else
@@ -75,7 +82,7 @@ function M.loadfile(path, mode, env)
   return loaded, err
 end
 
-if not loadstring_function then M.load = nil end
+if not (loadstring_function or load_function) then M.load = nil end
 if not loadfile_function then M.loadfile = nil end
 
 --- Makes `env` the environment of a running chunk, which is what
@@ -85,14 +92,13 @@ if not loadfile_function then M.loadfile = nil end
 --
 -- Only a chunk's main function is changed: a function that merely
 -- calls an environment constructor to inspect the result keeps its own
--- environment. Without the debug library every caller is changed.
+-- environment. Without debug.getinfo every caller is changed.
 -- @param env The environment table.
 -- @param level The function to change, counted as for error(): 1 is
 --   the function that calls install_environment.
 function M.install_environment(env, level)
-  local info = debug_library and debug_library.getinfo
-      and debug_library.getinfo(level + 1, 'S')
-  if info == nil or info.what == 'main' then
+  local _, what = portable.frame_source(level + 1)
+  if what == nil or what == 'main' then
     setfenv(level + 1, env)
   end
 end

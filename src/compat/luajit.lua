@@ -17,6 +17,8 @@ for name, value in pairs(lua51) do
   M[name] = value
 end
 
+local getinfo = lua51.optional_global(function() return debug.getinfo end)
+
 local TWO_32 = 4294967296
 
 -- The bit library returns signed 32-bit results; llx.compat promises
@@ -48,16 +50,15 @@ end
 
 --- The number of fixed parameters a function declares and whether it
 -- is variadic, which LuaJIT's debug.getinfo(f, 'u') reports as Lua
--- 5.2's does. Raises where the host left the debug library out.
+-- 5.2's does. Raises where the host left debug.getinfo out.
 -- @param func The function to inspect.
 -- @return The fixed parameter count and whether the function is
 --   variadic.
 function M.function_parameters(func)
-  local debug_library = lua51.debug_library
-  if not debug_library then
-    error('llx.compat.function_parameters needs the debug library', 2)
+  if not getinfo then
+    error('llx.compat.function_parameters needs debug.getinfo', 2)
   end
-  local info = debug_library.getinfo(func, 'u')
+  local info = getinfo(func, 'u')
   return info.nparams, info.isvararg
 end
 

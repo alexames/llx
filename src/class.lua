@@ -697,6 +697,8 @@ local function create_class_table_proxy(class_table)
 
     __name = class_table.__name,
   }
+  compat.record_class_metatables(
+    class_table_proxy, class_table, class_table_proxy_metatable)
   return setmetatable(class_table_proxy, class_table_proxy_metatable)
 end
 

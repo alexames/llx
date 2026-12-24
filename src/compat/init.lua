@@ -25,16 +25,31 @@
 
 local optional_global = require('llx.compat.portable').optional_global
 
--- A host that sandboxes its scripts may leave the global `jit` out
--- while LuaJIT itself has loaded it, so package.loaded is asked too.
-local function find_jit()
-  local jit_library = optional_global(function() return jit end)
-  if type(jit_library) == 'table' then return jit_library end
-  return optional_global(function() return package.loaded.jit end)
+local version = _VERSION:match('^Lua (%d+%.%d+)$') or _VERSION
+
+-- Whether a value is LuaJIT's `jit` library. A global table can answer
+-- any name with a table of its own, so being a table is not enough.
+local function is_jit_library(value)
+  return type(value) == 'table' and type(value.version) == 'string'
 end
 
-local luajit = type(find_jit()) == 'table'
-local version = _VERSION:match('^Lua (%d+%.%d+)$') or _VERSION
+-- A host that sandboxes its scripts may leave the global `jit` out
+-- while LuaJIT itself has loaded it, so package.loaded is asked too, and
+-- then the signature that starts LuaJIT's bytecode.
+local function is_luajit()
+  if version ~= '5.1' then return false end
+  if is_jit_library(optional_global(function() return jit end))
+      or is_jit_library(
+        optional_global(function() return package.loaded.jit end)) then
+    return true
+  end
+  local signature = optional_global(function()
+    return string.dump(function() end):sub(1, 3)
+  end)
+  return signature == '\27LJ'
+end
+
+local luajit = is_luajit()
 
 -- Each layer's chain, base first; the last entry is the one loaded.
 local layers

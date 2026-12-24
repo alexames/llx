@@ -118,6 +118,14 @@ local WORLDS = {
    options = {sandbox = true}},
   {label = 'in a sandbox without the global jit',
    options = {sandbox = true, hide_jit = true}},
+  {label = 'in a sandbox without any trace of jit',
+   options = {sandbox = true, hide_jit = true, hide_jit_module = true}},
+  {label = 'in a sandbox with only debug.traceback',
+   options = {sandbox = true, debug_functions = {'traceback'}}},
+  {label = 'in a sandbox with only debug.getinfo',
+   options = {sandbox = true, debug_functions = {'getinfo'}}},
+  {label = 'where a missing global is an empty table',
+   options = {autovivify = true}},
 }
 
 describe('llx.compat under a locked global table', function()
@@ -137,6 +145,14 @@ describe('llx.compat under a locked global table', function()
       it('should load all of llx', function()
         local loaded = require_in_world(world.options, 'llx')
         expect(loaded.class).to_not.be_nil()
+      end)
+
+      it('should raise exceptions with whatever traceback there is',
+          function()
+        local loaded = require_in_world(world.options, 'llx')
+        local err = loaded.exceptions.ValueException('reason')
+        expect(type(err.traceback)).to.be_equal_to('string')
+        expect(err:message()).to.be_equal_to('ValueException: reason')
       end)
 
       it('should honour __pairs', function()
@@ -163,18 +179,102 @@ describe('llx.compat under a locked global table', function()
     expect(variadic).to.be_true()
   end)
 
-  it('should report the debug library only where the world has it',
-      function()
-    local with_debug = require_in_world({}, 'llx.compat')
-    local without_debug = require_in_world({sandbox = true}, 'llx.compat')
-    expect(with_debug.debug_library).to.be_equal_to(debug)
-    expect(without_debug.debug_library).to.be_nil()
+  it('should not hand out the debug library', function()
+    local world_compat = require_in_world({}, 'llx.compat')
+    local withheld = {
+      [debug] = true, [debug.sethook] = true, [debug.setupvalue] = true,
+      [debug.getregistry] = true, [debug.setmetatable] = true,
+    }
+    for _, value in pairs(world_compat) do
+      expect(withheld[value]).to.be_nil()
+    end
   end)
 
   it('should leave the loaders out where the world has none', function()
     local world_compat = require_in_world({sandbox = true}, 'llx.compat')
     expect(world_compat.load).to.be_nil()
     expect(world_compat.loadfile).to.be_nil()
+  end)
+
+  it('should name the missing loader', function()
+    local loaded, world = require_in_world({sandbox = true}, 'llx')
+    local ok, err = pcall(loaded.tovalue, '1')
+    expect(ok).to.be_false()
+    expect(err).to.contain('tovalue: needs load')
+    ok, err = pcall(world.require('llx.types.matchers').parse, 'Integer')
+    expect(ok).to.be_false()
+    expect(err).to.contain('matchers.parse: needs load')
+  end)
+
+  it('should load strings where only load is left', function()
+    local world_compat =
+        require_in_world({sandbox = true, keep = {'load'}}, 'llx.compat')
+    expect(world_compat.load('return x', '=x', 't', {x = 7})())
+      .to.be_equal_to(7)
+    local chunk, err = world_compat.load('return +')
+    expect(chunk).to.be_nil()
+    expect(type(err)).to.be_equal_to('string')
+  end)
+end)
+
+describe('llx without the debug library', function()
+  local loaded, world = require_in_world({sandbox = true}, 'llx')
+
+  it('should accept a value with a protected metatable', function()
+    local locked = setmetatable({}, {__metatable = 'locked'})
+    expect(loaded.is_callable(world.globals)).to.be_false()
+    expect(loaded.repr(world.globals)).to.be_equal_to('{}')
+    expect(loaded.is_callable(locked)).to.be_false()
+    -- Refused as any table is, not for its metatable.
+    expect(select(2, pcall(loaded.tointeger, locked)))
+      .to.be_equal_to(select(2, pcall(loaded.tointeger, {})))
+    for _, name in ipairs{'repr', 'tostringf', 'clone'} do
+      expect((pcall(loaded[name], locked))).to.be_true()
+    end
+    expect((pcall(loaded.hash.hash, locked))).to.be_true()
+    expect((pcall(loaded.Table.deepcopy, {locked}))).to.be_true()
+    expect(world.require('llx.contextlib').with(locked, function()
+      return 'result'
+    end)).to.be_equal_to('result')
+  end)
+
+  it('should read the metamethods of llx classes', function()
+    local Point = loaded.class 'Point' {
+      __init = function(self, x) self.x = x end,
+      __repr = function(self) return 'Point!' .. self.x end,
+      __hash = function(self, result) return result + self.x end,
+      get = function(self) return self.x end,
+    }
+    local Point3 = loaded.class 'Point3' : extends(Point) {}
+    expect(loaded.is_callable(Point)).to.be_true()
+    expect(loaded.repr(Point(3))).to.be_equal_to('Point!3')
+    -- __hash leaves `label` out, which hashing the fields would not.
+    local labelled = Point(3)
+    labelled.label = 'label'
+    expect(loaded.hash.hash(labelled))
+      .to.be_equal_to(loaded.hash.hash(Point(3)))
+    expect(loaded.isinstance(Point3(3), Point)).to.be_true()
+    expect(loaded.isinstance(Point(3), Point3)).to.be_false()
+    expect(loaded.clone(Point3(3)):get()).to.be_equal_to(3)
+    expect(loaded.Table.deepcopy(Point(3)):get()).to.be_equal_to(3)
+  end)
+
+  it('should clone collections with their methods', function()
+    local list = loaded.List{1, 2}
+    local copy = loaded.clone(list)
+    copy:insert(3)
+    expect(#copy).to.be_equal_to(3)
+    expect(#list).to.be_equal_to(2)
+  end)
+
+  it('should not keep a class alive', function()
+    local weak = setmetatable({}, {__mode = 'k'})
+    do
+      weak[loaded.class 'Temporary' {}] = true
+    end
+    collectgarbage()
+    collectgarbage()
+    expect(next(weak)).to.be_nil()
   end)
 end)
 

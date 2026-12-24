@@ -86,8 +86,14 @@ end
 -- @param options A table, or nil for the defaults:
 --   `sandbox` (boolean) keeps only the sandbox's globals, so the world
 --   has no debug library;
+--   `debug_functions` (a list of names) keeps only those functions of
+--   the debug library, also in a sandbox;
+--   `keep` (a list of names) adds globals a sandbox leaves out;
 --   `hide_jit` (boolean) leaves `jit` out of the globals while
 --   `package.loaded.jit` still holds it, as on LuaJIT;
+--   `hide_jit_module` (boolean) leaves it out of package.loaded too;
+--   `autovivify` (boolean) answers `{}` for a missing global in place of
+--   raising;
 --   `unprotected` (boolean) leaves the lock's metatable without a
 --   `__metatable` field.
 -- @return A table with `globals` (the lock, which `_G` names),
@@ -109,6 +115,15 @@ function M.new(options)
   for _, name in ipairs(EXTENDED_LIBRARIES) do
     backing[name] = raw_copy(_G[name])
   end
+  for _, name in ipairs(options.keep or {}) do
+    backing[name] = rawget(_G, name)
+  end
+  if options.debug_functions then
+    backing.debug = {}
+    for _, name in ipairs(options.debug_functions) do
+      backing.debug[name] = debug[name]
+    end
+  end
   if options.hide_jit then
     backing.jit = nil
   end
@@ -129,9 +144,12 @@ function M.new(options)
     host_modules[name] = backing[name]
   end
 
+  if options.debug_functions then host_modules.debug = backing.debug end
+
   local metatable = {
     __index = function(_, name)
       local value = backing[name]
+      if value == nil and options.autovivify then return {} end
       if value == nil then
         error('attempting to retrieve undefined variable '
               .. tostring(name), 2)
@@ -150,6 +168,7 @@ function M.new(options)
   -- The host opened these, so they are loaded before any require.
   local loaded = raw_copy(host_modules)
   loaded._G = globals
+  if options.hide_jit_module then loaded.jit = nil end
   local world_package = {
     loaded = loaded,
     preload = {},

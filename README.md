@@ -1028,6 +1028,15 @@ What a Lua before 5.3 cannot do, llx cannot do there either:
   `setfenv`, so `local _ENV, _M = environment.create_module_environment()`
   must be at the top level of the module's chunk, where it always is.
 
+What a host leaves out matters too. llx loads in a sandbox without the
+debug library, or with only part of it, and there:
+
+- exceptions carry no traceback without `debug.traceback`;
+- a metatable that something other than llx protected with `__metatable`
+  cannot be read, so `clone`, `repr`, `hash`, `is_callable` and the like
+  treat its value as having no metamethods;
+- `matchers.parse` and `tovalue` raise without `load`.
+
 Further version notes:
 
 - The `<close>`-based helpers in `llx.contextlib` (and to-be-closed usage

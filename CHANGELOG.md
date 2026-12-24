@@ -19,9 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of `<<` and `>>` for Lua versions without those operators.
 - `llx.compat.optional_global(function() return name end)`: a global
   the host may have left out, or nil, also under a global table that
-  raises on a missing name. `llx.compat.debug_library` is the debug
-  library or nil, and `llx.compat.raw_getmetatable` reads a metatable
-  past `__metatable` where the debug library is available.
+  raises on a missing name. `llx.compat.raw_getmetatable` reads a
+  metatable past `__metatable` where the debug library is available.
 - `llx.compat.defining_environment(function() return _ENV end)`: the
   environment of the chunk that writes it, on every version and
   without the debug library.
@@ -62,8 +61,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every `Proxy` shares one metatable, and every `NewType` brand and
   `GenericAlias` shares its comparison metamethods.
 
+### Removed
+
+- `llx.compat.debug_library`, which let any code that could require
+  `llx.compat` reach the whole debug library. `compat.traceback(level)` and
+  `compat.frame_source(level)` cover what llx used it for.
+
 ### Fixed
 
+- Without the debug library, `repr`, `hash`, `is_callable`, `clone`,
+  `isinstance` and others work on llx classes and instances, and no longer
+  raise on a value whose metatable is protected.
+- `tovalue` and `matchers.parse` name the missing `load` where a host
+  left it out, and `compat.load` works on Lua 5.1 without `loadstring`.
+- llx loads in a sandbox that keeps only part of the debug library, such
+  as `debug.traceback` alone.
+- LuaJIT is recognised by its version string or bytecode signature, so
+  llx loads where the global table answers `{}` for a missing name.
 - `run_unit_tests` honours `describe.skip` and `describe.only`, and `only`
   skips every test not marked, wherever it is. A failing `after_all` is
   reported, todo tests are not counted as passed, and `before_all` does not

@@ -9,9 +9,7 @@ local _ENV, _M = environment.create_module_environment()
 Exception = class 'Exception' {
   __init = function(self, what, level)
     self.what = what
-    local debug_library = compat.debug_library
-    self.traceback = debug_library
-        and debug_library.traceback('', (level or 1) + 1) or ''
+    self.traceback = compat.traceback((level or 1) + 1) or ''
   end,
 
   --- Returns the short form: "ClassName: what" with no traceback.
