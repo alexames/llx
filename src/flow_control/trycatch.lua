@@ -43,7 +43,8 @@ end
 -- bad-matcher guard raise here would mask the original exception
 -- with a secondary one. catch() already rejects such values at
 -- construction time; this check is the backstop for hand-built
--- clause tables that bypass catch().
+-- clause tables that bypass catch(). A clause with no handler to call
+-- is passed over for the same reason.
 local function catcher_matches(thrown_exception, catch_type)
   if type(catch_type) == 'string' then
     return class_name_matches(getclass(thrown_exception), catch_type)
@@ -59,6 +60,7 @@ function find_and_handle_exception(try_block, thrown_exception)
   local _, matching_entry =
     Table.ifind_if(try_block, function(i, catcher)
       return type(catcher) == 'table'
+         and is_callable(catcher.handler)
          and catcher_matches(thrown_exception, catcher.exception)
     end, 2)
   if matching_entry then return matching_entry.handler(thrown_exception) end

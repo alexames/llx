@@ -26,6 +26,12 @@ local function evaluate_matcher(actual, matcher, level)
       level)
   end
   if not result.pass then
+    for _, field in ipairs{
+        'actual', 'positive_message', 'negative_message', 'expected'} do
+      if result[field] == nil then
+        error('Matcher result missing required field: ' .. field, level)
+      end
+    end
     local msg = 'expected ' .. result.actual
       .. '\nto ' .. result.positive_message
       .. '\n  ' .. result.expected
@@ -75,7 +81,7 @@ local global_after_all_hooks = {}
 -- For example: matchers.be_equal_to = matchers.equals
 local custom_matchers = {}
 
---- Registers a custom matcher with validation.
+--- Registers a custom matcher.
 -- The matcher function should accept arguments and return
 -- a function that accepts the actual value and returns a
 -- result table with pass, actual, positive_message,
@@ -89,32 +95,6 @@ local function expect_extend(name, matcher_fn)
   if type(matcher_fn) ~= 'function' then
     error('expect.extend: matcher must be a function, '
       .. 'got ' .. type(matcher_fn), 2)
-  end
-  -- Validate the matcher by calling it with a dummy value
-  local ok, err = pcall(function()
-    local matcher = matcher_fn()
-    if type(matcher) ~= 'function' then
-      error('matcher creator must return a function, got ' .. type(matcher))
-    end
-    local result = matcher(nil)
-    if type(result) ~= 'table' then
-      error('matcher must return a table, got ' .. type(result))
-    end
-    if result.pass == nil then
-      error('matcher result must have a "pass" field')
-    end
-    local required_fields = {
-      'actual', 'positive_message',
-      'negative_message', 'expected'}
-    for _, field in ipairs(required_fields) do
-      if result[field] == nil then
-        error('matcher result missing required field: ' .. field)
-      end
-    end
-  end)
-  if not ok then
-    error('expect.extend: invalid matcher "'
-      .. name .. '": ' .. tostring(err), 2)
   end
   custom_matchers[name] = matcher_fn
 end
@@ -406,8 +386,9 @@ local function match_args(actual_args, expected_args)
       return false
     elseif expected == nil and actual == nil then
       -- Both nil, continue to next argument
-    -- If expected is a matcher function, use it
-    elseif type(expected) == 'function' then
+    -- If expected is a matcher function, use it, unless it is itself
+    -- the argument the mock was given
+    elseif type(expected) == 'function' and actual ~= expected then
       local result = expected(actual)
       if type(result) ~= 'table' or result.pass == nil then
         error('Matcher must return a table with '
@@ -708,6 +689,7 @@ local TestSuite = class 'TestSuite' {
         nested_class.__nested_suites or {},
         nested_class.__name_path or {nested_class.__name}
       )
+      nested_instance._parent = self
       table.insert(self._nested_suites, nested_instance)
     end
     self._tests = self:gather_tests()
@@ -771,6 +753,7 @@ local TestSuite = class 'TestSuite' {
     local setup_ok, setup_err = pcall(self.setup, self)
     if not setup_ok then
       pcall(self.teardown, self)
+      pcall(mock_module.restore_all_spies)
       local elapsed = os.clock() - start_time
       printer.test_end(
         self, test.name, false,
@@ -796,8 +779,10 @@ local TestSuite = class 'TestSuite' {
   -- @param printer The logger
   -- @param only_selected Whether to skip the tests not marked `only`;
   --   by default, whether this suite has any that are
+  -- @param global_error A message to fail every test with, when a hook
+  --   that covers all suites raised
   -- @return The number of failures, and of tests
-  run_tests = function(self, printer, only_selected)
+  run_tests = function(self, printer, only_selected, global_error)
     if only_selected == nil then only_selected = self.has_only(self._tests) end
     printer.class_preamble(self)
     local failure_count = 0
@@ -806,12 +791,19 @@ local TestSuite = class 'TestSuite' {
     local started = {}
     local before_all_error = {}
 
+    -- Runs the before_all hooks of a suite and of those around it, the
+    -- outermost first, that have not run yet. Stops at one that raised,
+    -- now or earlier, and returns its error.
     local function start(suite)
-      if started[suite] then return end
-      started[suite] = true
-      table.insert(started, suite)
-      local ok, err = pcall(getmetatable(suite).__before_all or llx.noop)
-      if not ok then before_all_error[suite] = {err} end
+      local err = suite._parent and start(suite._parent)
+      if err then return err end
+      if not started[suite] then
+        started[suite] = true
+        table.insert(started, suite)
+        local ok, err = pcall(getmetatable(suite).__before_all or llx.noop)
+        if not ok then before_all_error[suite] = {err} end
+      end
+      return before_all_error[suite]
     end
 
     local function fail(name, message)
@@ -825,11 +817,10 @@ local TestSuite = class 'TestSuite' {
         printer.test_todo(self, test.name)
       elseif test.skip or (only_selected and not test.only) then
         printer.test_skip(self, test.name)
+      elseif global_error then
+        fail(test.name, global_error)
       else
-        -- This suite's hook runs first, and its failure fails every test.
-        start(self)
-        if not before_all_error[self] then start(test.suite) end
-        local err = before_all_error[self] or before_all_error[test.suite]
+        local err = start(test.suite)
         if err then
           fail(test.name, 'before_all failed: ' .. tostring(err[1]))
         elseif not self:run_test(printer, test) then
@@ -1068,6 +1059,15 @@ local describe = setmetatable({
   end
 })
 
+-- Adds a hook to a describe context, after any of its kind it has.
+local function add_hook(context, kind, func)
+  local previous = context[kind]
+  context[kind] = previous == llx.noop and func or function(...)
+    previous(...)
+    func(...)
+  end
+end
+
 --- Setup function for the current describe block
 -- @param func Setup function
 local function before_each(func)
@@ -1075,7 +1075,7 @@ local function before_each(func)
   if not context then
     error('before_each() must be called within a describe() block', 2)
   end
-  context.setup = func
+  add_hook(context, 'setup', func)
 end
 
 --- Teardown function for the current describe block
@@ -1085,7 +1085,7 @@ local function after_each(func)
   if not context then
     error('after_each() must be called within a describe() block', 2)
   end
-  context.teardown = func
+  add_hook(context, 'teardown', func)
 end
 
 --- Setup function that runs once before all tests in the current describe block
@@ -1095,7 +1095,7 @@ local function before_all(func)
   if not context then
     error('before_all() must be called within a describe() block', 2)
   end
-  context.before_all = func
+  add_hook(context, 'before_all', func)
 end
 
 --- Teardown function that runs once after all tests
@@ -1106,7 +1106,7 @@ local function after_all(func)
   if not context then
     error('after_all() must be called within a describe() block', 2)
   end
-  context.after_all = func
+  add_hook(context, 'after_all', func)
 end
 
 --- Global setup function that runs once before all test suites
@@ -1133,8 +1133,12 @@ end
 -- @param suites The suite classes to run
 -- @param[opt] filter A string to match against test suite names
 -- @param logger The logger that receives the results
+-- @param[opt] before_hooks Functions to run before the suites. When one
+--   raises, the rest do not run and every test fails.
+-- @param[opt] after_hooks Functions to run after the suites. One that
+--   raises counts as a failed test.
 -- @return The number of failed tests, and of tests
-local function run_suites(suites, filter, logger)
+local function run_suites(suites, filter, logger, before_hooks, after_hooks)
   local total_failure_count = 0
   local total_test_count = 0
 
@@ -1153,11 +1157,36 @@ local function run_suites(suites, filter, logger)
     end
   end
 
+  local global_error
+  for _, hook in ipairs(before_hooks or {}) do
+    local ok, err = pcall(hook)
+    if not ok then
+      global_error = 'global_before_all failed: ' .. tostring(err)
+      break
+    end
+  end
+
   logger.prelude()
   for _, suite in ipairs(selected) do
-    local failed_tests, tests_ran = suite:run_tests(logger, only_selected)
+    local failed_tests, tests_ran =
+      suite:run_tests(logger, only_selected, global_error)
     total_failure_count = total_failure_count + failed_tests
     total_test_count = total_test_count + tests_ran
+  end
+
+  for _, hook in ipairs(after_hooks or {}) do
+    local ok, err = pcall(hook)
+    if not ok then
+      -- A suite of one failed test, for the loggers to report.
+      local suite = TestSuite('global hooks', {{
+        name = 'global_after_all',
+        func = function()
+          error('global_after_all failed: ' .. tostring(err), 0)
+        end,
+      }})
+      total_failure_count = total_failure_count + suite:run_tests(logger)
+      total_test_count = total_test_count + 1
+    end
   end
   logger.finale(total_failure_count, total_test_count)
 
@@ -1171,23 +1200,8 @@ local function run_tests(filter, logger)
   local test_logger = require 'llx.unit.test_logger'
   logger = logger or test_logger.HierarchicalLogger()
 
-  -- Run global beforeAll hooks
-  for _, hook in ipairs(global_before_all_hooks) do
-    local success, err = pcall(hook)
-    if not success then
-      error('Error in global beforeAll hook: ' .. tostring(err), 2)
-    end
-  end
-
-  local total_failure_count, total_test_count =
-    run_suites(test_suites, filter, logger)
-
-  -- Run global afterAll hooks
-  for _, hook in ipairs(global_after_all_hooks) do
-    pcall(hook)
-  end
-
-  return total_failure_count, total_test_count
+  return run_suites(test_suites, filter, logger,
+    global_before_all_hooks, global_after_all_hooks)
 end
 
 return {

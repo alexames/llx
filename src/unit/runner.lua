@@ -3,8 +3,6 @@
 --
 -- @module llx.unit.runner
 
-local test_logger = require 'llx.unit.test_logger'
-
 -- Import test API suites
 local test_api = require 'llx.unit.test_api'
 
@@ -14,8 +12,7 @@ local test_api = require 'llx.unit.test_api'
 -- @return total_failure_count The number of failed tests
 -- @return total_test_count The total number of tests run
 local function run_unit_tests(filter, logger)
-  return test_api.run_suites(
-    test_api.test_suites, filter, logger or test_logger.HierarchicalLogger())
+  return test_api.run_tests(filter, logger)
 end
 
 return {

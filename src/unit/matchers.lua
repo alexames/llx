@@ -5,6 +5,7 @@
 
 local compat = require 'llx.compat'
 local llx = require 'llx'
+local getmetafield = llx.getmetafield
 local isinstance = llx.isinstance
 
 --- Checks if a table is array-like (sequential integer keys starting from 1).
@@ -396,6 +397,13 @@ local function matches(pattern)
   end
 end
 
+--- Checks if a table, or the collection it represents, has no elements.
+local function is_empty_table(t)
+  if getmetafield(t, '__len') then return compat.len(t) == 0 end
+  for _ in compat.pairs(t) do return false end
+  return true
+end
+
 --- Checks if string or collection is empty
 local function is_empty()
   return function(actual)
@@ -403,7 +411,7 @@ local function is_empty()
     if type(actual) == 'string' then
       is_empty = #actual == 0
     elseif type(actual) == 'table' then
-      is_empty = next(actual) == nil
+      is_empty = is_empty_table(actual)
     end
     return {
       pass = is_empty,
@@ -609,9 +617,11 @@ local function deep_equals(a, b, visited)
   if type(a) ~= type(b) then return false end
   if type(a) ~= 'table' then return false end
 
+  -- The pairs being compared, or already found equal.
   visited = visited or {}
-  if visited[a] then return visited[a] == b end
-  visited[a] = b
+  visited[a] = visited[a] or {}
+  if visited[a][b] then return true end
+  visited[a][b] = true
 
   -- Check all keys in a
   for k, v in compat.pairs(a) do
@@ -673,7 +683,7 @@ local function match_table(expected)
 
     local is_equal = deep_equals(actual, expected)
     local actual_str = value_to_string(actual)
-    if not is_equal then
+    if not is_equal and type(expected) == 'table' then
       actual_str = actual_str .. '\ndiff:\n' .. table_diff(actual, expected)
     end
     return {
@@ -736,13 +746,8 @@ local function respond_to(method_name)
     end
 
     local method = actual[method_name]
-    local is_callable = type(method) == 'function'
-      or (type(method) == 'table'
-        and getmetatable(method)
-        and getmetatable(method).__call)
-
     return {
-      pass = is_callable,
+      pass = llx.is_callable(method),
       actual = method
         and compat.format('has %s (%s)',
           tostring(method_name), type(method))
@@ -771,6 +776,8 @@ end
 --- Checks if table has all specified keys
 local function have_keys(...)
   local expected_keys = {...}
+  local key_names = {}
+  for i, key in ipairs(expected_keys) do key_names[i] = tostring(key) end
   return function(actual)
     if type(actual) ~= 'table' then
       return {
@@ -778,7 +785,7 @@ local function have_keys(...)
         actual = tostring(actual) .. ' (type: ' .. type(actual) .. ')',
         positive_message = 'have keys',
         negative_message = 'not have keys',
-        expected = table.concat(expected_keys, ', ')
+        expected = table.concat(key_names, ', ')
       }
     end
 
@@ -797,7 +804,7 @@ local function have_keys(...)
         or 'has all keys',
       positive_message = 'have keys',
       negative_message = 'not have keys',
-      expected = table.concat(expected_keys, ', ')
+      expected = table.concat(key_names, ', ')
     }
   end
 end
@@ -864,6 +871,7 @@ local function yields_values(expected_values)
 
     local co = coroutine.create(actual)
     local actual_values = {}
+    local count = 0
     while true do
       local ok, val = coroutine.resume(co)
       if not ok then
@@ -879,7 +887,8 @@ local function yields_values(expected_values)
       if coroutine.status(co) == 'dead' then
         break
       end
-      table.insert(actual_values, val)
+      count = count + 1
+      actual_values[count] = val
     end
 
     local is_equal = deep_equals(actual_values, expected_values)

@@ -33,6 +33,7 @@ local PrereleaseInstruction =
 local typetags = typetags_module.typetags
 
 local LUA_SIGNATURE = '\x1bLua'
+local LUAC_VERSION = 0x55
 local LUAC_DATA = '\x19\x93\r\n\x1a\n'
 local LUAC_INT = -0x5678
 local LUAC_INST = 0x12345678
@@ -191,6 +192,7 @@ local function load_header(proto, meta, stream)
   local signature = stream:read_literal(#LUA_SIGNATURE)
   assert(signature == LUA_SIGNATURE, 'not a binary chunk')
   local version = stream:read_int8()
+  assert(version == LUAC_VERSION, 'not a Lua 5.5 chunk')
   meta.version = {
     major = (version & 0xF0) >> 4,
     minor = version & 0x0F,
@@ -272,12 +274,10 @@ end
 -- @return a ByteStream containing the bytecode
 function to_bytestream(filename)
   local file = assert(io.open(filename, 'rb'))
-  local stream = ByteStream(assert(file:read(4)))
 
   -- Starting with the Lua signature escape code indicates this is a Lua
   -- bytecode file, so read the whole file into memory so it can be processed.
-  local signature = stream:read_literal(#LUA_SIGNATURE)
-  if signature == LUA_SIGNATURE then
+  if file:read(#LUA_SIGNATURE) == LUA_SIGNATURE then
     file:seek('set', 0)
     local contents = assert(file:read('a'))
     file:close()

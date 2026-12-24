@@ -94,8 +94,10 @@ end
 -- @param proto the prototype table to populate
 -- @param meta metadata table
 -- @param stream the ByteStream to read from
-function load_function(proto, meta, stream)
-  proto.source = load_string(meta, stream)
+-- @param[opt] parent_source the enclosing function's source, which a
+--   nested one leaves out when it has the same
+function load_function(proto, meta, stream, parent_source)
+  proto.source = load_string(meta, stream) or parent_source
   proto.linedefined = stream:read_int32()
   proto.lastlinedefined = stream:read_int32()
   proto.numparams = stream:read_int8()
@@ -119,7 +121,7 @@ function load_function(proto, meta, stream)
   proto.p = {}
   for i = 1, stream:read_int32() do
     proto.p[i] = {}
-    load_function(proto.p[i], meta, stream)
+    load_function(proto.p[i], meta, stream, proto.source)
   end
   read_debug(proto, meta, stream)
 end
@@ -146,12 +148,10 @@ end
 -- @return a ByteStream containing the bytecode
 function to_bytestream(filename)
   local file = assert(io.open(filename, 'rb'))
-  local stream = ByteStream(assert(file:read(4)))
 
   -- Starting with the Lua signature escape code indicates this is a Lua
   -- bytecode file, so read the whole file into memory so it can be processed.
-  local signature = stream:read_literal(#LUA_SIGNATURE)
-  if signature == LUA_SIGNATURE then
+  if file:read(#LUA_SIGNATURE) == LUA_SIGNATURE then
     file:seek('set', 0)
     local contents = assert(file:read('a'))
     file:close()

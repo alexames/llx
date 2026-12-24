@@ -41,6 +41,7 @@ local function create_test_env(fallback_env)
     describe = test_api.describe,
     it = test_api.it,
     expect = test_api.expect,
+    expect_extend = test_api.expect_extend,
     before_each = test_api.before_each,
     after_each = test_api.after_each,
     before_all = test_api.before_all,
@@ -78,6 +79,8 @@ return {
   it = test_api.it,
   --- Creates an expectation for assertions.
   expect = test_api.expect,
+  --- Registers a custom matcher for `expect`.
+  expect_extend = test_api.expect_extend,
   --- Runs a function before each test in the current suite.
   before_each = test_api.before_each,
   --- Runs a function after each test in the current suite.

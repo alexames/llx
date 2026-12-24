@@ -408,6 +408,22 @@ describe('try results and finally', function()
   end)
 end)
 
+describe('a catch clause with no handler', function()
+  it('should be passed over', function()
+    local ok, err = pcall(try, {
+      function() error('original', 0) end;
+      catch(llx.String);
+    })
+    expect(ok).to.be_false()
+    expect(err).to.be_equal_to('original')
+    expect(try {
+      function() error('original', 0) end;
+      catch(llx.String);
+      catch(llx.Any, function(e) return e end);
+    }).to.be_equal_to('original')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

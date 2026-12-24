@@ -17,6 +17,7 @@ local Instruction = instructions_module.Instruction
 local typetags = typetags_module.typetags
 
 local LUA_SIGNATURE = '\x1bLua'
+local LUAC_VERSION = 0x54
 local LUAC_DATA = '\x19\x93\r\n\x1a\n'
 local LUAC_INT = 0x5678
 local LUAC_NUM = 370.5
@@ -105,7 +106,7 @@ local function load_protos(proto, meta, stream)
   for i=1, stream:read_varint() do
     local p = {}
     proto.p[i] = p
-    load_function(p, meta, stream)
+    load_function(p, meta, stream, proto.source)
   end
 end
 
@@ -150,6 +151,7 @@ local function load_header(proto, meta, stream)
   local signature = stream:read_literal(#LUA_SIGNATURE)
   assert(signature == LUA_SIGNATURE, 'not a binary chunk')
   local version = stream:read_int8()
+  assert(version == LUAC_VERSION, 'not a Lua 5.4 chunk')
   meta.version = {
     major = (version & 0xF0) >> 4,
     minor = version & 0x0F,
@@ -169,8 +171,10 @@ end
 -- @param proto the prototype table to populate
 -- @param meta metadata table
 -- @param stream the ByteStream to read from
-function load_function(proto, meta, stream)
-  proto.source = load_string(proto, meta, stream)
+-- @param[opt] parent_source the enclosing function's source, which a
+--   nested one leaves out when it has the same
+function load_function(proto, meta, stream, parent_source)
+  proto.source = load_string(proto, meta, stream) or parent_source
   proto.linedefined = stream:read_varint()
   proto.lastlinedefined = stream:read_varint()
   proto.numparams = stream:read_int8()
@@ -205,12 +209,10 @@ end
 -- @return a ByteStream containing the bytecode
 function to_bytestream(filename)
   local file = assert(io.open(filename, 'rb'))
-  local stream = ByteStream(assert(file:read(4)))
 
   -- Starting with the Lua signature escape code indicates this is a Lua
   -- bytecode file, so read the whole file into memory so it can be processed.
-  local signature = stream:read_literal(#LUA_SIGNATURE)
-  if signature == LUA_SIGNATURE then
+  if file:read(#LUA_SIGNATURE) == LUA_SIGNATURE then
     file:seek('set', 0)
     local contents = assert(file:read('a'))
     file:close()

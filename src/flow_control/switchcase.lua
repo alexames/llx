@@ -17,7 +17,7 @@ default = {}
 function switch(value)
   return function(cases)
     local fn = cases[value] or cases[default]
-    if fn then fn(value) end
+    if fn then return fn(value) end
   end
 end
 
@@ -30,7 +30,9 @@ end
 function type_switch(value)
   return function(cases)
     local sorted_cases = {}
-    for k, v in compat.pairs(cases) do table.insert(sorted_cases, k) end
+    for k, v in compat.pairs(cases) do
+      if k ~= default then table.insert(sorted_cases, k) end
+    end
     Table.sort(sorted_cases, function(a, b) return a.index < b.index end)
     local _, key =
       Table.ifind_if(
@@ -38,8 +40,8 @@ function type_switch(value)
         function(i, case)
           return isinstance(value, case.value)
         end)
-    local handler = key and cases[key]
-    return handler and handler(value)
+    local handler = cases[key or default]
+    if handler then return handler(value) end
   end
 end
 

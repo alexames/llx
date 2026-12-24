@@ -182,6 +182,11 @@ local Mock = class 'Mock' {
     local args = {n = select('#', ...), ...}
     self._call_count = self._call_count + 1
 
+    -- Record the call first, so that one whose implementation raises is
+    -- in the history too.
+    local call = {args = args}
+    table.insert(self._call_history, call)
+
     local return_value = nil
     local return_values = nil
 
@@ -209,12 +214,8 @@ local Mock = class 'Mock' {
       return_value = nil
     end
 
-    -- Record the call
-    table.insert(self._call_history, {
-      args = args,
-      return_value = return_value,
-      return_values = return_values,
-    })
+    call.return_value = return_value
+    call.return_values = return_values
 
     -- Return the value(s)
     return compat.unpack(
@@ -246,14 +247,22 @@ local function spy_on(object, method_name)
   spy._method_name = method_name
 
   -- Override the original method to call the spy
+  local function has_own()
+    return type(object) == 'table' and rawget(object, method_name) ~= nil
+  end
+  local own = has_own()
   object[method_name] = function(...)
     return spy(...)
   end
+  -- An object that inherited the method now has one of its own, to be
+  -- removed on restoring. A class keeps its fields elsewhere, so nothing
+  -- appears on it here.
+  local shadows = not own and has_own()
 
   -- Add restore method
   spy.mock_restore = function(self)
     if self._original then
-      self._object[self._method_name] = self._original
+      self._object[self._method_name] = not shadows and self._original or nil
       self._original = nil
     end
     return self
