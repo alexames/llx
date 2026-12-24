@@ -922,6 +922,17 @@ local test = setmetatable({
   end
 })
 
+-- Calls each of a list of functions, even after one raises, then raises
+-- the first error.
+local function run_all(functions, ...)
+  local failure = nil
+  for _, func in ipairs(functions) do
+    local ok, err = pcall(func, ...)
+    if not ok and not failure then failure = {err} end
+  end
+  if failure then error(failure[1], 0) end
+end
+
 --- Creates a test suite (describe block)
 -- @param name Suite name
 -- @param func Function that contains it() calls
@@ -1013,9 +1024,7 @@ local function describe_impl(name, func, skip, only)
     end
   end
   suite_class.teardown = function(self)
-    for _, teardown_fn in ipairs(collect_teardowns(context)) do
-      teardown_fn(self)
-    end
+    run_all(collect_teardowns(context), self)
   end
 
   -- If there's a parent context, add this as a nested suite
@@ -1060,9 +1069,16 @@ local describe = setmetatable({
 -- Adds a hook to a describe context, after any of its kind it has.
 local function add_hook(context, kind, func)
   local previous = context[kind]
-  context[kind] = previous == llx.noop and func or function(...)
-    previous(...)
-    func(...)
+  if previous == llx.noop then
+    context[kind] = func
+  elseif kind == 'teardown' then
+    -- A cleanup that raises does not keep the others from running.
+    context[kind] = function(...) run_all({previous, func}, ...) end
+  else
+    context[kind] = function(...)
+      previous(...)
+      func(...)
+    end
   end
 end
 

@@ -522,6 +522,10 @@ describe('mathx.divmod', function()
       end
     end
   end)
+
+  it('does not overflow on the way to a small quotient', function()
+    expect((llx.mathx.divmod(1.7e308, -1e308))).to.be_equal_to(-2)
+  end)
 end)
 
 if llx.main_file() then

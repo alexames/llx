@@ -886,6 +886,28 @@ describe('hooks of nested blocks', function()
     end
   end)
 
+  it('all clean up, even when one of them raises', function()
+    local log = {}
+    local function note(name)
+      return function()
+        table.insert(log, name)
+        if name == 'inner1' then error('boom') end
+      end
+    end
+    local outcomes = run_apart(function()
+      describe('outer', function()
+        after_each(note('outer'))
+        describe('inner', function()
+          after_each(note('inner1'))
+          after_each(note('inner2'))
+          it('t', llx.noop)
+        end)
+      end)
+    end)
+    expect(outcomes).to.be_equal_to('t failed')
+    expect(table.concat(log, ' ')).to.be_equal_to('inner1 inner2 outer')
+  end)
+
   it('share self with the test', function()
     local seen
     run_apart(function()

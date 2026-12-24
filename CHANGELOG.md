@@ -125,6 +125,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `before_each` and `after_each` of a nested `describe` block never ran.
+  An `after_each` that raises does not keep the others from running.
 - `before_all` and `after_all` never ran for a block holding only nested
   blocks, and one that raised did not fail the tests nested further in.
 - A spy stayed installed for later tests when `before_each` raised, and

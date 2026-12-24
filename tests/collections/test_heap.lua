@@ -198,16 +198,20 @@ describe('Heap sources and order', function()
 end)
 
 describe('Heap equality of many items of one priority', function()
-  it('takes a time proportional to their number', function()
+  it('compares each item once when both pop in the same order', function()
     local function never() return false end
+    local comparisons = 0
+    local item_metatable = {__eq = function(x, y)
+      comparisons = comparisons + 1
+      return x.value == y.value
+    end}
     local a, b = Heap{less = never}, Heap{less = never}
-    for i = 1, 5000 do
-      a:push(i)
-      b:push(i)
+    for i = 1, 200 do
+      a:push(setmetatable({value = i}, item_metatable))
+      b:push(setmetatable({value = i}, item_metatable))
     end
-    local start = os.clock()
     expect(a == b).to.be_true()
-    expect(os.clock() - start < 1).to.be_true()
+    expect(comparisons).to.be_equal_to(200)
   end)
 end)
 

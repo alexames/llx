@@ -257,8 +257,8 @@ local BOOKKEEPING_FIELDS = {
   __defaultindex = true,
   __is_llx_class = true,
   __metafields = true,
+  __find_property = true,
   __name = true,
-  __own_field = true,
   __properties = true,
   __subclass_tables = true,
   __subclasses = true,
@@ -350,16 +350,13 @@ local function inherited_newindex(class_table)
     end
   end
   if #handlers <= 1 then return handlers[1] end
-  local find_property = nil
   return function(t, k, v)
-    -- Required lazily: llx.property requires this module.
-    find_property = find_property or require 'llx.property' . find_property
     local handler = handlers[1]
     -- nil too where a base ahead of the property's hides it.
-    local property = find_property(class_table, k)
+    local property = class_table.__find_property(k)
     if property ~= nil then
       for i, base in ipairs(bases) do
-        if find_property(base, k) == property then
+        if base.__find_property(k) == property then
           handler = handlers[i]
           break
         end
@@ -864,12 +861,32 @@ local function create_internal_class_table(name)
 
     __is_llx_class = true;
 
-    -- What the class defines under a key, where indexing it would answer
-    -- an inherited value.
-    __own_field = function(k)
+    -- Finds the property of a name on the class or the nearest ancestor
+    -- that has it. A class that defines the name as a plain field hides
+    -- the properties behind it. Returns the property's table of `get` and
+    -- `set`, or nil, and whether a plain field ended the search.
+    __find_property = function(k)
+      -- `__metafields` holds only what the class itself defines, where
+      -- reading `__properties` directly would answer an ancestor's.
+      local properties = class_table.__metafields.__properties
+      if properties and properties[k] ~= nil then
+        return properties[k], false
+      end
       -- Every class has a `class` field, which hides nothing.
-      if k == 'class' then return nil end
-      return rawget(class_table, k)
+      if k ~= 'class' and rawget(class_table, k) ~= nil then
+        return nil, true
+      end
+      for _, base in ipairs(class_table.__superclasses) do
+        local find = base.__find_property
+        if find then
+          local property, hidden = find(k)
+          if property ~= nil or hidden then return property, hidden end
+        elseif base[k] ~= nil then
+          -- A base that is not an llx class is read as a table.
+          return nil, true
+        end
+      end
+      return nil, false
     end;
   }
   -- Not recorded in __metafields, so a __tostring the class or a base

@@ -10,36 +10,14 @@ local _ENV, _M = environment.create_module_environment()
 local class = class_module.class
 local Decorator = decorator.Decorator
 
---- Finds a property on a class or the nearest ancestor that has it. A
--- class that defines the name as a plain field hides the properties
--- behind it.
--- @param class_table The class to search
--- @param k The property's name
--- @return The property's table of `get` and `set`, or nil
--- @return Whether a plain field ended the search
-function find_property(class_table, k)
-  -- `__metafields` holds only what the class itself defines, where
-  -- reading `__properties` directly would answer an ancestor's.
-  local metafields = class_table.__metafields
-  if metafields == nil then return nil, class_table[k] ~= nil end
-  local properties = metafields.__properties
-  if properties and properties[k] ~= nil then return properties[k], false end
-  if class_table.__own_field(k) ~= nil then return nil, true end
-  for _, base in ipairs(class_table.__superclasses) do
-    local property, hidden = find_property(base, k)
-    if property ~= nil or hidden then return property, hidden end
-  end
-  return nil, false
-end
-
--- The class whose properties apply to an object that a class's handler
--- was called for: a subclass can hide a property of that class.
-local function class_of(t, class_table)
+-- Whether the class of an object hides, behind a plain field, a property
+-- that a base's handler is about to write.
+local function is_hidden(t, k)
   local object_class = getmetatable(t)
-  if type(object_class) == 'table' and object_class.__is_llx_class then
-    return object_class
-  end
-  return class_table
+  local find = type(object_class) == 'table' and object_class.__find_property
+  if not find then return false end
+  local _, hidden = find(k)
+  return hidden
 end
 
 --- Treat a getter/setter pair on a table as a field.
@@ -52,7 +30,7 @@ Property = class 'Property' : extends(Decorator) {
       local old_index = class_table.__index
       local old_newindex = class_table.__newindex or rawset
       class_table.__index = function(t, k)
-        local property = find_property(class_table, k)
+        local property = class_table.__find_property(k)
         if property == nil then return old_index(t, k) end
         if property.get == nil then
           error(compat.format('property %q is write-only', tostring(k)), 2)
@@ -60,8 +38,8 @@ Property = class 'Property' : extends(Decorator) {
         return property.get(t)
       end
       class_table.__newindex = function(t, k, v)
-        local property = find_property(class_of(t, class_table), k)
-        if property == nil then
+        local property = class_table.__find_property(k)
+        if property == nil or is_hidden(t, k) then
           old_newindex(t, k, v)
           return
         end

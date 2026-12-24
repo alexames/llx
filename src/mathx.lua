@@ -179,6 +179,8 @@ function divmod(a, b)
   -- a / b may round up to a whole number that r does not belong to, so
   -- the quotient comes from r. It is whole but for rounding.
   local exact = (a - r) / b
+  -- a - r can overflow where the quotient is small.
+  if is_inf(exact) then exact = a / b - r / b end
   local q = compat.floordiv(exact, 1)
   if exact - q > 0.5 then q = q + 1 end
   return q, r

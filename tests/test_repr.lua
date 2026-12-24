@@ -210,10 +210,10 @@ describe('repr in coroutines', function()
   end, not can_yield)
 
   it('is unharmed by an abandoned one', function()
-    coroutine.resume(coroutine.create(function() repr(value()) end))
-    local cyclic = {}
-    cyclic.self = cyclic
-    expect(pcall(repr, cyclic)).to.be_true()
+    local abandoned = value()
+    coroutine.resume(coroutine.create(function() repr(abandoned) end))
+    setmetatable(abandoned[1], nil)
+    expect(repr(abandoned)).to.be_equal_to('{{},{1}}')
   end)
 end)
 

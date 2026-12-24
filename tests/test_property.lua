@@ -460,6 +460,40 @@ describe('a property hidden by a subclass field', function()
     expect(written.count).to.be_equal_to(3)
   end)
 
+  it('leaves a base its own setter', function()
+    local function with_y(prefix)
+      return class(prefix) {
+        [decorated('y', property)] = {
+          get = function(self) return prefix .. self._y end,
+          set = function(self, v) self._y = v end,
+        },
+      }
+    end
+    local A, B = with_y('A'), with_y('B')
+    local S = class 'S' : extends(A) {
+      [decorated('y', property)] = {
+        get = function(self) return 'S' .. self._y end,
+        set = function(self, v) A.__newindex(self, 'y', v * 2) end,
+      },
+    }
+    local s = S()
+    s.y = 4
+    expect(s.y).to.be_equal_to('S8')
+
+    local D = class 'D' : extends(A, B) {}
+    local d = D()
+    local seen
+    rawset(d, '_y', 0)
+    local C = class 'C' {
+      [decorated('y', property)] = {set = function(_, v) seen = v end},
+    }
+    local E = class 'E' : extends(A, C) {}
+    C.__newindex(E(), 'y', 3)
+    expect(seen).to.be_equal_to(3)
+    d.y = 1
+    expect(d.y).to.be_equal_to('A1')
+  end)
+
   it('is not hidden by the class field every class has', function()
     local K = class 'K' {
       [decorated('class', property)] = {get = function() return 'K3' end},
