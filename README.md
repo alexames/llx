@@ -724,7 +724,7 @@ describe('parser', function()
     local log = Mock()
     p:set_logger(log)
     p:parse('1')
-    expect(#log.calls).to.be_equal_to(1)
+    expect(log:mock_get_call_count()).to.be_equal_to(1)
   end)
 end)
 
