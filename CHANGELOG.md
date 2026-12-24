@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `llx.path` understands Windows drive letters, UNC shares and
+  backslashes.
 - `flow_control.finally`, a `try` clause that always runs. `try` returns
   what its body or the matching handler returns.
 - `rotate_left` and `rotate_right` on `List` and strings: the named form

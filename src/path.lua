@@ -13,9 +13,12 @@
 -- a filesystem library like LuaFileSystem. Install that and use
 -- its `lfs` directly when you need them.
 --
--- Path syntax is POSIX-style (forward slashes). On Windows, callers
--- should normalize backslashes to forward slashes before
--- constructing a Path, or use `path.normalize` on raw strings.
+-- Paths are written with forward slashes, which Windows accepts too. A
+-- path that starts with a drive letter ('C:/dir', 'C:\\dir') or with two
+-- backslashes (a UNC share) is understood on every platform, and its
+-- backslashes are separators. In any other path a backslash is a
+-- separator only when running on Windows, as elsewhere it can be part
+-- of a name. Functions that build a path answer it with forward slashes.
 -- @module llx.path
 
 local compat = require 'llx.compat'
@@ -30,16 +33,45 @@ local class = class_module.class
 -- Free functions: operate on plain strings.
 -- -------------------------------------------------------------------
 
---- Returns true if a path is absolute (starts with '/').
+local on_windows = package.config:sub(1, 1) == '\\'
+
+--- Writes a path's separators as forward slashes.
+local function to_forward_slashes(p)
+  if on_windows or p:find('^%a:') or p:find('^\\\\') then
+    return (p:gsub('\\', '/'))
+  end
+  return p
+end
+
+--- Splits a path with forward slashes into its root and the rest. The
+-- root is '/', 'C:/', 'C:' (relative to that drive's current directory),
+-- '//' (a UNC share, where `p` was written with backslashes or this is
+-- Windows), or ''.
+local function split_root(p)
+  local slashed = to_forward_slashes(p)
+  local root = slashed:match('^%a:/*')
+  if root then
+    return #root > 2 and root:sub(1, 3) or root, slashed:sub(#root + 1)
+  end
+  root = slashed:match('^/*')
+  if root == '//' and (on_windows or p:sub(1, 1) == '\\') then
+    return '//', slashed:sub(3)
+  end
+  return root:sub(1, 1), slashed:sub(#root + 1)
+end
+
+--- Returns true if a path is absolute: it starts with '/', a drive
+-- letter and a separator, or a UNC share.
 -- @param p Path string
 -- @return boolean
 function is_absolute(p)
-  return p:sub(1, 1) == '/'
+  return split_root(p):sub(-1) == '/'
 end
 
 --- Joins path components with '/'. An absolute component resets
 -- the accumulated path to that component (matching Python's
--- os.path.join semantics).
+-- os.path.join semantics), and so does one with a drive letter. An
+-- absolute component without a drive keeps the accumulated drive.
 -- @param ... Path components
 -- @return Joined path string
 -- @usage join('/foo', 'bar', 'baz')  -- '/foo/bar/baz'
@@ -51,9 +83,14 @@ function join(...)
     if type(part) ~= 'string' then
       error('path.join: expected string, got ' .. type(part), 2)
     end
-    if is_absolute(part) then
+    part = to_forward_slashes(part)
+    if part:find('^%a:') then
       result = part
-    elseif result == '' or result:sub(-1) == '/' then
+    elseif is_absolute(part) then
+      local drive = part:sub(1, 2) ~= '//' and result:match('^%a:') or ''
+      result = drive .. part
+    elseif result == '' or result:sub(-1) == '/'
+        or result:find('^%a:$') then
       result = result .. part
     else
       result = result .. '/' .. part
@@ -67,11 +104,12 @@ end
 -- the trailing slash (except for root which keeps '/').
 -- @param p Path string
 -- @return dirname, basename
+-- @usage split('C:/a/b.txt')  -- 'C:/a', 'b.txt'
 function split(p)
-  local i = p:find('/[^/]*$')
-  if i == nil then return '', p end
-  if i == 1 then return '/', p:sub(2) end
-  return p:sub(1, i - 1), p:sub(i + 1)
+  local root, rest = split_root(p)
+  local i = rest:find('/[^/]*$')
+  if i == nil then return root, rest end
+  return root .. rest:sub(1, i - 1), rest:sub(i + 1)
 end
 
 --- Returns the parent directory of a path.
@@ -104,6 +142,7 @@ function splitext(p)
   if dot_in_name == nil or dot_in_name == 1 then
     return p, ''
   end
+  p = to_forward_slashes(p)
   local cut = #p - #name + dot_in_name
   return p:sub(1, cut - 1), p:sub(cut)
 end
@@ -114,9 +153,10 @@ end
 -- @usage normalize('/a/./b/../c')  -- '/a/c'
 function normalize(p)
   if p == '' then return '.' end
-  local abs = is_absolute(p)
+  local root, rest = split_root(p)
+  local abs = root:sub(-1) == '/'
   local parts = {}
-  for part in p:gmatch('[^/]+') do
+  for part in rest:gmatch('[^/]+') do
     if part == '..' then
       if #parts > 0 and parts[#parts] ~= '..' then
         table.remove(parts)
@@ -128,10 +168,8 @@ function normalize(p)
       table.insert(parts, part)
     end
   end
-  local result = table.concat(parts, '/')
-  if abs then result = '/' .. result end
-  if result == '' then result = abs and '/' or '.' end
-  return result
+  local result = root .. table.concat(parts, '/')
+  return result == '' and '.' or result
 end
 
 -- -------------------------------------------------------------------
@@ -187,12 +225,13 @@ Path = class 'Path' {
     return list
   end,
 
-  --- Path components as a list. Absolute paths include '/' as
+  --- Path components as a list. The root ('/', 'C:/'), if any, is
   -- the first element.
   parts = function(self)
     local result = {}
-    if is_absolute(self._str) then result[1] = '/' end
-    for part in self._str:gmatch('[^/]+') do
+    local root, rest = split_root(self._str)
+    if root ~= '' then result[1] = root end
+    for part in rest:gmatch('[^/]+') do
       result[#result + 1] = part
     end
     return result
@@ -210,7 +249,7 @@ Path = class 'Path' {
   with_name = function(self, new_name)
     local d = dirname(self._str)
     if d == '.' or d == '' then return Path(new_name) end
-    return Path(d .. '/' .. new_name)
+    return Path(join(d, new_name))
   end,
 
   --- Returns a new Path with the suffix replaced. new_suffix
