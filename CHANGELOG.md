@@ -56,6 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Table.deep_equal` handles tables that contain themselves, and
+  `table.concat` raises on a nil element rather than skipping it.
 - `values` follows `__pairs`, `times` keeps one value per call,
   `is_callable` always answers a boolean, `main_file` answers false where
   `arg` is not set, and iterating a `Table` continues past false.

@@ -366,16 +366,32 @@ end
 -- @param b Second table
 -- @return true if both tables have the same structure and values
 function Table.deep_equal(a, b)
-  if a == b then return true end
-  if type(a) ~= 'table' or type(b) ~= 'table' then return false end
+  -- The pairs being compared further up: meeting one again means the
+  -- structures have cycled together without differing.
+  local comparing = {}
 
-  for k, v in compat.pairs(a) do
-    if not Table.deep_equal(v, b[k]) then return false end
+  local function equal(a, b)
+    if a == b then return true end
+    if type(a) ~= 'table' or type(b) ~= 'table' then return false end
+
+    local others = comparing[a]
+    if others == nil then
+      others = {}
+      comparing[a] = others
+    end
+    if others[b] then return true end
+    others[b] = true
+
+    for k, v in compat.pairs(a) do
+      if not equal(v, b[k]) then return false end
+    end
+    for k in compat.pairs(b) do
+      if a[k] == nil then return false end
+    end
+    return true
   end
-  for k in compat.pairs(b) do
-    if a[k] == nil then return false end
-  end
-  return true
+
+  return equal(a, b)
 end
 
 --- Safely accesses a nested value via a list of keys.
@@ -494,6 +510,10 @@ function Table:concat(sep, i, j)
       value = __tostring(value)
     end
 
+    if value == nil then
+      error(compat.format(
+        "invalid value (nil) at index %d in table for 'concat'", k), 2)
+    end
     parts[#parts + 1] = value
   end
 

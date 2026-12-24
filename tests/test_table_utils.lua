@@ -409,6 +409,26 @@ describe('table utilities', function()
   end)
 end)
 
+describe('deep_equal on cycles', function()
+  it('compares structures that contain themselves', function()
+    local function ring(value)
+      local t = {value = value}
+      t.next = {value = value, next = t}
+      return t
+    end
+    expect(llx.Table.deep_equal(ring(1), ring(1))).to.be_true()
+    expect(llx.Table.deep_equal(ring(1), ring(2))).to.be_false()
+  end)
+end)
+
+describe('concat with a hole', function()
+  it('raises, as the built-in one does', function()
+    local ok, err = pcall(table.concat, {1, nil, 3}, ',', 1, 3)
+    expect(ok).to.be_false()
+    expect(err).to.contain('invalid value (nil) at index 2')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
