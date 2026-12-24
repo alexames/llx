@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `rotate_left` and `rotate_right` on `List` and strings: the named form
+  of `<<` and `>>` for Lua versions without those operators.
 - `llx.compat.optional_global(function() return name end)`: a global
   the host may have left out, or nil, also under a global table that
   raises on a missing name. `llx.compat.debug_library` is the debug
@@ -56,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `List:take` and `List:drop` treat a negative count as zero, `List:map`
+  keeps one value per call, and `<<`/`>>` rotate by a count larger than
+  the length.
 - `Table.deep_equal` handles tables that contain themselves, and
   `table.concat` raises on a nil element rather than skipping it.
 - `values` follows `__pairs`, `times` keeps one value per call,

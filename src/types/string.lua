@@ -333,6 +333,24 @@ function String:template(vars)
   end))
 end
 
+--- Moves the first n characters to the end; a negative n rotates right.
+-- The named form of `str << n`, for a Lua without the operator.
+-- @param n Number of characters
+-- @return The rotated string
+function String:rotate_left(n)
+  if #self == 0 then return self end
+  n = n % #self
+  return self:sub(n + 1) .. self:sub(1, n)
+end
+
+--- Moves the last n characters to the front; a negative n rotates left.
+-- The named form of `str >> n`.
+-- @param n Number of characters
+-- @return The rotated string
+function String:rotate_right(n)
+  return String.rotate_left(self, -n)
+end
+
 function String:__index(i, v)
   return self:sub(i, i)
 end
@@ -365,14 +383,11 @@ function string_metatable.__mul(a, b)
 end
 
 function string_metatable:__shl(n)
-  if n < 0 then return string_metatable.__shr(self, -n) end
-  return self:sub(n + 1) .. self:sub(1, n)
+  return String.rotate_left(self, n)
 end
 
 function string_metatable:__shr(n)
-  if n < 0 then return string_metatable.__shl(self, -n) end
-  if n == 0 then return self end
-  return self:sub(-n) .. self:sub(1, -n - 1)
+  return String.rotate_right(self, n)
 end
 
 function string_metatable:__call(state, control)

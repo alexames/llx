@@ -162,18 +162,27 @@ List = class 'List' : extends(Table) {
     return control, self[control]
   end,
 
+  --- Moves the first n elements to the end; a negative n rotates right.
+  -- The named form of `list << n`, for a Lua without the operator.
+  rotate_left = function(self, n)
+    if #self == 0 then return self end
+    n = n % #self
+    if n == 0 then return self end
+    return self:sub(n + 1) .. self:sub(1, n)
+  end,
+
+  --- Moves the last n elements to the front; a negative n rotates left.
+  -- The named form of `list >> n`.
+  rotate_right = function(self, n)
+    return self:rotate_left(-n)
+  end,
+
   __shl = function(self, n)
-    if n < 0 then return List.__shr(self, -n)
-    elseif n == 0 then return self
-    else return self:sub(n + 1) .. self:sub(1, n)
-    end
+    return self:rotate_left(n)
   end,
 
   __shr = function(self, n)
-    if n < 0 then return List.__shl(self, -n)
-    elseif n == 0 then return self
-    else return self:sub(-(n)) .. self:sub(1, -(n + 1))
-    end
+    return self:rotate_left(-n)
   end,
 
   __validate = function(self, schema, path, level, check_field)
@@ -206,7 +215,7 @@ List = class 'List' : extends(Table) {
   map = function(self, func)
     local result = List{}
     for i, v in ipairs(self) do
-      result:insert(func(v, i))
+      result:insert((func(v, i)))
     end
     return result
   end,
@@ -378,12 +387,13 @@ List = class 'List' : extends(Table) {
 
   -- Take: Return the first n elements
   take = function(self, n)
+    if n <= 0 then return List{} end
     return self:sub(1, math.min(n, #self))
   end,
 
   -- Drop: Return all elements after the first n
   drop = function(self, n)
-    return self:sub(n + 1)
+    return self:sub(math.max(n, 0) + 1)
   end,
 
   -- Partition: Split list into two based on predicate

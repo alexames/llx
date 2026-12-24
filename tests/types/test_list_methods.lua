@@ -500,6 +500,35 @@ describe('List Methods', function()
   end)
 end)
 
+describe('List edge cases', function()
+  local List = llx.List
+
+  it('take and drop clamp a negative count', function()
+    expect(List{1, 2}:take(-1)).to.be_equal_to(List{})
+    expect(List{1, 2, 3}:drop(-2)).to.be_equal_to(List{1, 2, 3})
+  end)
+
+  it('map keeps one value per call', function()
+    local mapped = List{1, 2}:map(function(v) return v, 'extra' end)
+    expect(mapped).to.be_equal_to(List{1, 2})
+  end)
+
+  it('rotates by any count', function()
+    expect(List{1, 2, 3}:rotate_left(1)).to.be_equal_to(List{2, 3, 1})
+    expect(List{1, 2, 3}:rotate_right(1)).to.be_equal_to(List{3, 1, 2})
+    expect(List{1, 2, 3}:rotate_left(4)).to.be_equal_to(List{2, 3, 1})
+    expect(List{1, 2, 3}:rotate_left(-4)).to.be_equal_to(List{3, 1, 2})
+    expect(List{}:rotate_left(1)).to.be_equal_to(List{})
+  end)
+
+  it('rotates strings the same way', function()
+    expect(('abc'):rotate_left(1)).to.be_equal_to('bca')
+    expect(('abc'):rotate_right(1)).to.be_equal_to('cab')
+    expect(('abc'):rotate_right(4)).to.be_equal_to('cab')
+    expect((''):rotate_left(1)).to.be_equal_to('')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
