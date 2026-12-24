@@ -35,7 +35,7 @@ Tuple = class 'Tuple' {
       return false
     end
     for i=1, compat.len(self) do
-      if self[i] ~= other[i] then
+      if not compat.equals(self[i], other[i]) then
         return false
       end
     end

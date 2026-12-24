@@ -75,7 +75,7 @@ List = class 'List' : extends(Table) {
       return false
     end
     for i, v in ipairs(self) do
-      if v ~= other[i] then
+      if not compat.equals(v, other[i]) then
         return false
       end
     end

@@ -49,6 +49,12 @@ describe('behaviour shared by every Lua version', function()
     end)
   end)
 
+  it('compares elements of different types by either __eq', function()
+    expect(List{Tuple{1}} == List{List{1}}).to.be_true()
+    expect(llx.operators.eq(Tuple{1}, List{1})).to.be_true()
+    expect(llx.operators.ne(Tuple{1}, List{1})).to.be_false()
+  end)
+
   it('hashes whole numbers beyond the 64-bit range', function()
     expect(hash(1e300)).to.be_equal_to(hash(1e300))
     expect(hash(2 ^ 63)).to_not.be_equal_to(hash(1e300))

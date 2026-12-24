@@ -87,7 +87,7 @@ end
 
 -- the equal (==) operation.
 function eq(a, b)
-  return a == b
+  return compat.equals(a, b)
 end
 
 -- the less than (<) operation.
@@ -112,7 +112,7 @@ end
 
 -- the not equal (~=) operation.
 function ne(a, b)
-  return a ~= b
+  return not compat.equals(a, b)
 end
 
 --- Returns a function that gets a key from a table.
