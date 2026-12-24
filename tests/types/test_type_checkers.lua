@@ -284,18 +284,6 @@ describe('Integer', function()
       expect(result).to.be_equal_to(1)
       expect(compat.math_type(result)).to.be_equal_to('integer')
     end)
-
-    it('should error when converting a float because '
-      .. 'tointeger is not in the module environment',
-      function()
-      expect(function() Integer(3.0) end).to.throw()
-    end)
-
-    it('should error when converting a numeric string '
-      .. 'because tointeger is not in the module environment',
-      function()
-      expect(function() Integer('7') end).to.throw()
-    end)
   end)
 
   describe('isinstance integration', function()
@@ -1155,6 +1143,21 @@ describe('Cross-type rejection', function()
     expect(isinstance(3.14, Number)).to.be_true()
     expect(isinstance(3.14, Integer)).to.be_false()
   end)
+end)
+
+describe('calling Integer and Float', function()
+  it('converts numbers and numeric strings', function()
+    expect(llx.Integer(3.7)).to.be_equal_to(3)
+    expect(llx.Integer('12')).to.be_equal_to(12)
+    expect(llx.Float(3)).to.be_equal_to(3)
+    expect(llx.Float('2.5')).to.be_equal_to(2.5)
+    expect(llx.Float('x')).to.be_nil()
+  end)
+
+  it('gives the matching subtype', function()
+    expect(llx.isinstance(llx.Integer(3.7), llx.Integer)).to.be_true()
+    expect(llx.isinstance(llx.Float(3), llx.Float)).to.be_true()
+  end, not require 'llx.compat'.has_integer_subtype)
 end)
 
 if llx.main_file() then

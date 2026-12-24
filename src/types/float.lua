@@ -18,13 +18,16 @@ Float.__validate = Number.__validate
 
 local metatable = {}
 
-function metatable:__call( v)
+--- Converts a value to a float; one that is not numeric gives nil, as
+-- Number does.
+function metatable:__call(v)
   if v == nil or v == false then
     return 0.0
   elseif v == true then
     return 1.0
   else
-    return tofloat(v)
+    local number = tonumber(v)
+    return number and number + 0.0
   end
 end
 

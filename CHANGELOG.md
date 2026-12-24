@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Integer(3.7)` and `Float(3)` convert their argument rather than raising.
 - Comparing a `Counter`, `DefaultDict`, `Deque`, `Heap` or `Path` with a
   plain table answers false on Lua 5.3+, where it raised.
 - A `HashTable` answers nil for a missing key with the name of a class
