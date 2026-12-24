@@ -121,6 +121,7 @@ Deque = class 'Deque' {
   end,
 
   __eq = function(self, other)
+    if self._storage == nil or other._storage == nil then return false end
     if compat.len(self) ~= compat.len(other) then return false end
     for i = 0, compat.len(self) - 1 do
       if self._storage[self._first + i]

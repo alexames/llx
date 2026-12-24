@@ -136,6 +136,7 @@ Counter = class 'Counter' {
   end,
 
   __eq = function(self, other)
+    if self._counts == nil or other._counts == nil then return false end
     -- Equal if the same set of keys map to the same counts.
     -- Counts of zero are allowed and must match.
     for k, v in compat.pairs(self._counts) do

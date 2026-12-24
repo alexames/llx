@@ -99,6 +99,7 @@ DefaultDict = class 'DefaultDict' {
   -- Equal iff same set of keys map to same values. Factory
   -- functions do not participate.
   __eq = function(self, other)
+    if self._data == nil or other._data == nil then return false end
     for k, v in compat.pairs(self._data) do
       if other._data[k] ~= v then return false end
     end

@@ -282,6 +282,7 @@ Path = class 'Path' {
   __tostring = function(self) return self._str end,
 
   __eq = function(a, b)
+    if a._str == nil or b._str == nil then return false end
     -- Compare normalized forms so equivalent paths compare equal.
     return normalize(a._str) == normalize(b._str)
   end,

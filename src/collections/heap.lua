@@ -145,6 +145,7 @@ Heap = class 'Heap' {
   -- ordering: pop-and-compare on copies. Two heaps with the same
   -- elements but different internal arrays still compare equal.
   __eq = function(self, other)
+    if self._data == nil or other._data == nil then return false end
     if #self._data ~= #other._data then return false end
     if self._less ~= other._less then return false end
     local a = Heap{less = self._less}

@@ -165,7 +165,9 @@ OrderedDict = class 'OrderedDict' {
 
   -- Order-sensitive equality: same key sequence with same values.
   __eq = function(self, other)
-    if self._size ~= other._size then return false end
+    if self._size == nil or self._size ~= other._size then
+      return false
+    end
     local n1 = self._first
     local n2 = other._first
     while n1 do
