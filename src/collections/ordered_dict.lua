@@ -1,9 +1,8 @@
 -- Copyright 2026 Alexander Ames <Alexander.Ames@gmail.com>
 
---- Map that preserves insertion order through deletes.
--- Lua tables only preserve insertion order until a key is deleted;
--- OrderedDict guarantees iteration order matches insertion order
--- regardless of intervening deletes.
+--- Map that iterates in insertion order.
+-- A Lua table iterates in no particular order; an OrderedDict iterates
+-- in the order its keys were first set, whatever is deleted in between.
 --
 -- Backed by a doubly-linked list of {key, value} nodes plus a
 -- hash from key to node, so set/get/delete are O(1) and iteration

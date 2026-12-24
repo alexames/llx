@@ -560,6 +560,7 @@ time; `:message()` returns the short form, `tostring()` the full one.
 local exceptions = llx.exceptions
 
 local try, catch = llx.flow_control.try, llx.flow_control.catch
+local finally = llx.flow_control.finally
 
 try {
   function()
@@ -573,8 +574,14 @@ try {
   catch(exceptions.Exception, function(e)
     log(tostring(e))  -- full form: includes traceback
   end);
+  finally(function()
+    input_file:close()  -- runs last, however the block ends
+  end);
 }
 ```
+
+`try` returns what the body returns or, when an error is caught, what the
+matching handler returns.
 
 A catch clause takes an exception class, a type matcher (e.g.
 `Union{A, B}`), or a class-name string -- `catch('ValueException',
@@ -748,15 +755,15 @@ A host that already governs global writes -- `_G`'s metatable has a
 
 ### Bytecode reader
 
-Low-level inspection of compiled Lua bytecode for both Lua 5.4 and
-Lua 5.5. Useful for tooling, decompilation, instrumentation.
+Low-level inspection of compiled Lua bytecode for Lua 5.3, 5.4 and
+5.5. Useful for tooling, decompilation, instrumentation.
 
 ```lua
 local bc = require 'llx.bytecode'
 local chunk = string.dump(my_function)
 local proto, meta = bc.read_bytes(chunk)  -- the running version's format
 -- inspect proto.code, proto.k (constants), proto.p (nested prototypes), ...
--- bc.lua54.read_bytes and bc.lua55.read_bytes read one specific format.
+-- bc.lua53, bc.lua54 and bc.lua55 each read one specific format.
 ```
 
 ### Module environment isolation
@@ -1026,13 +1033,12 @@ Further version notes:
 - The `<close>`-based helpers in `llx.contextlib` (and to-be-closed usage
   generally) require Lua 5.4+; elsewhere use `with(...)` for scoped
   cleanup.
-- `llx.bytecode`'s parsers need Lua 5.3+; before 5.3 `llx.bytecode.lua54`
-  and `llx.bytecode.lua55` are absent and the top-level readers raise.
-- `llx.bytecode` readers are *format*-specific, not interpreter-specific: the
-  `lua54` reader parses any Lua 5.4-format chunk regardless of the interpreter
-  running it (verified on 5.3, 5.4, and 5.5). But there is no reader for the
-  Lua 5.3 chunk format, so on 5.3 you can read externally-supplied 5.4/5.5
-  chunks but not the running interpreter's own `string.dump` output.
+- `llx.bytecode`'s parsers need Lua 5.3+; before 5.3 the
+  version-specific readers are absent and the top-level ones raise.
+- `llx.bytecode` readers are *format*-specific, not interpreter-specific:
+  `llx.bytecode.lua53`, `.lua54` and `.lua55` each parse any chunk of that
+  version, on whichever of the three is running, and
+  `llx.bytecode.read_bytes` is the running version's.
 - `llx.bytecode.lua55` reads the chunk format of the Lua 5.5.0 release. It
   recognises chunks from the 5.5 pre-releases too, but does not read all of
   the larger ones.

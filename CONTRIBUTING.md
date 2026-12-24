@@ -5,7 +5,7 @@ setup, how to run the tests, and how to submit a change.
 
 ## Requirements
 
-- Lua 5.3 or later (5.3, 5.4, and 5.5 are all supported and tested)
+- Lua 5.1, 5.2, 5.3, 5.4 or 5.5, or LuaJIT 2.x (all supported and tested)
 - [LuaRocks](https://luarocks.org/)
 
 There are no external runtime dependencies.
@@ -22,7 +22,8 @@ luarocks make --local
 ```
 
 Re-run this after adding or renaming a module (and add the module to the
-`build.modules` table in `llx-scm-1.rockspec`).
+`build.modules` table in both `llx-scm-1.rockspec` and
+`llx-luajit-scm-1.rockspec`).
 
 ## Running the tests
 
@@ -46,10 +47,11 @@ eval "$(luarocks path)" && lua tests/test_core.lua
 ```
 
 The suite should report **all tests passed** with zero failures. Please run it
-on Lua 5.3, 5.4, and 5.5 if you have them available. Avoid Lua 5.4+ only syntax
-(`<close>`, `<const>`) in library source and tests so everything keeps parsing
-on 5.3; where a feature genuinely needs it, compile that snippet at runtime with
-`load(...)` and skip when it returns nil.
+on as many of the supported versions as you have; CI runs it on all of them.
+Library source and tests are written in the Lua 5.1 syntax subset (no `goto`,
+integer operators, `<close>` or `<const>`), and whatever differs between
+versions goes through `llx.compat`. Tests that need Lua 5.3+ syntax live in
+`tests/lua53/`.
 
 ## Test conventions
 
@@ -63,7 +65,7 @@ on 5.3; where a feature genuinely needs it, compile that snippet at runtime with
 
   ```lua
   if llx.main_file() then
-    os.exit(unit.run_unit_tests() == 0)
+    os.exit(unit.run_unit_tests() == 0 and 0 or 1)
   end
   ```
 

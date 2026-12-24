@@ -19,7 +19,7 @@ src/                  Source modules (mapped to llx.* via rockspec)
   unit/               BDD-style unit testing framework with mocks
   debug/              Debug printing, value dumping, terminal colors
   strict/             Strict mode preventing accidental globals
-  bytecode/           Lua 5.4/5.5 bytecode readers (need Lua 5.3+)
+  bytecode/           Lua 5.3/5.4/5.5 bytecode readers (need Lua 5.3+)
   compat/             Per-version layers behind llx.compat (see below)
 tests/                Test files, mirroring src/ structure
   init.lua            Registers all test modules
