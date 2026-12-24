@@ -55,6 +55,11 @@ describe('behaviour shared by every Lua version', function()
     expect(llx.operators.ne(Tuple{1}, List{1})).to.be_false()
   end)
 
+  it('compares a namedtuple with a plain table without raising', function()
+    local Point = llx.namedtuple('Point', {'x', 'y'})
+    expect(Point(1, 2) == {1, 2}).to.be_false()
+  end)
+
   it('hashes whole numbers beyond the 64-bit range', function()
     expect(hash(1e300)).to.be_equal_to(hash(1e300))
     expect(hash(2 ^ 63)).to_not.be_equal_to(hash(1e300))

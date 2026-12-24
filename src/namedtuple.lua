@@ -92,6 +92,8 @@ function namedtuple(name, fields)
     __eq = function(self, other)
       if compat.len(self) ~= compat.len(other) then return false end
       local sv, ov = self.__values, other.__values
+      -- Lua 5.3+ also calls this for a plain table with n_fields entries.
+      if sv == nil or ov == nil then return false end
       for i = 1, n_fields do
         if sv[i] ~= ov[i] then return false end
       end
