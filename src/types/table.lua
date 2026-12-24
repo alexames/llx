@@ -491,6 +491,7 @@ function Table:concat(sep, i, j)
 
     if type(value) == 'table' or type(value) == 'userdata' then
       local __tostring = getmetafield(value, '__tostring')
+      if compat.is_name_tostring(__tostring) then __tostring = nil end
       if type(__tostring) ~= 'function' then
         error('Attempt to concatenate a table '
           .. 'or userdata without a '

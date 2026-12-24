@@ -108,7 +108,9 @@ local function format_impl(value, opts, depth, visited, indent_str, available)
   -- expansion. Use getmetafield (debug.getmetatable under the
   -- hood) so __metatable-overridden classes still work, since
   -- llx's class system sets __metatable to a proxy.
-  if type(getmetafield(value, '__tostring')) == 'function' then
+  local __tostring = getmetafield(value, '__tostring')
+  if type(__tostring) == 'function'
+      and not compat.is_name_tostring(__tostring) then
     return tostring(value)
   end
 

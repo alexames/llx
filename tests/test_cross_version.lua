@@ -85,6 +85,14 @@ describe('behaviour shared by every Lua version', function()
     expect(llx.mathx.factorial(21)).to.be_greater_than(5.1e19)
   end)
 
+  it('treats a class without __tostring as having none', function()
+    local Point = llx.class 'Point' {}
+    local point = Point()
+    point.x = 1
+    expect(llx.pretty.format(point)).to.be_equal_to('{x = 1}')
+    expect(pcall(Table.concat, {point}, ',')).to.be_false()
+  end)
+
 end)
 
 if llx.main_file() then
