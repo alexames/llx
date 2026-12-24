@@ -994,6 +994,33 @@ describe('functional', function()
   end)
 end)
 
+describe('slice with a step', function()
+  local slice, range = llx.functional.slice, llx.functional.range
+
+  local function values(iterator)
+    local result = {}
+    for _, v in iterator do result[#result + 1] = v end
+    return table.concat(result, ',')
+  end
+
+  it('counts stop in elements', function()
+    expect(values(slice(range(20), 5, 15, 2))).to.be_equal_to('5,7,9,11,13')
+  end)
+
+  it('keeps the last element', function()
+    expect(values(slice(llx.List{1, 2, 3, 4, 5}, 1, nil, 2)))
+      .to.be_equal_to('1,3,5')
+    expect(values(slice(llx.List{1, 2, 3, 4}, 1, nil, 3)))
+      .to.be_equal_to('1,4')
+  end)
+
+  it('reads no further than it yields', function()
+    local source = range(10)
+    values(slice(source, 1, 4))
+    expect(select(2, source())).to.be_equal_to(4)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

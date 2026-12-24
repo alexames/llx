@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `functional.slice` with a step stops at `stop` and yields the last
+  element.
 - `repr` brackets reserved words used as keys and marks a cycle as
   `{...}`. `tostringf` writes strings that evaluate to the original,
   formats functions and collections, and defaults to `styles.minimal`.

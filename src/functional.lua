@@ -469,38 +469,28 @@ function slice(sequence, start, stop, step)
   start = start or 1
   step = step or 1
   local index = 0
-  local current_control = nil
-
-  local skipped = 0
-  while skipped < start - 1 do
-    local ctrl, _ = sequence(nil, current_control)
-    if ctrl == nil then
-      return function() return nil end
-    end
-    current_control = ctrl
-    skipped = skipped + 1
-  end
+  local control = nil
+  -- The positions of the last element read and of the next to yield.
+  local position = 0
+  local target = start
+  local done = false
 
   return function()
-    if stop and index >= stop - start then
+    if done then return nil end
+    if stop and target >= stop then
+      done = true
       return nil
     end
-
-    local ctrl, value = sequence(nil, current_control)
-    if ctrl == nil then
-      return nil
-    end
-
-    if step > 1 then
-      for i = 1, step - 1 do
-        ctrl, _ = sequence(nil, ctrl)
-        if ctrl == nil then
-          return nil
-        end
+    local value
+    repeat
+      control, value = sequence(nil, control)
+      if control == nil then
+        done = true
+        return nil
       end
-    end
-
-    current_control = ctrl
+      position = position + 1
+    until position >= target
+    target = target + step
     index = index + 1
     return index, value
   end
