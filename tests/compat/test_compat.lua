@@ -179,12 +179,15 @@ describe('llx.compat under a locked global table', function()
     expect(variadic).to.be_true()
   end)
 
-  it('should report the debug library only where the world has it',
-      function()
-    local with_debug = require_in_world({}, 'llx.compat')
-    local without_debug = require_in_world({sandbox = true}, 'llx.compat')
-    expect(with_debug.debug_library).to.be_equal_to(debug)
-    expect(without_debug.debug_library).to.be_nil()
+  it('should not hand out the debug library', function()
+    local world_compat = require_in_world({}, 'llx.compat')
+    local withheld = {
+      [debug] = true, [debug.sethook] = true, [debug.setupvalue] = true,
+      [debug.getregistry] = true, [debug.setmetatable] = true,
+    }
+    for _, value in pairs(world_compat) do
+      expect(withheld[value]).to.be_nil()
+    end
   end)
 
   it('should leave the loaders out where the world has none', function()

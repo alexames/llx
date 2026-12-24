@@ -41,19 +41,16 @@ function M.optional_global(read)
   return nil
 end
 
---- The debug library, or nil when the host did not open it, as a
--- sandbox usually does not.
+-- The debug functions this layer uses. They stay local, and only what
+-- is built on them is exported: a sandbox that can require llx.compat
+-- must not reach debug.sethook or debug.getregistry through it.
 --
--- What llx.compat reads through it degrades without it: metatables are
--- read with getmetatable, which answers a `__metatable` field in place
--- of the real metatable, so the compat `pairs`, `len` and `equals`
--- cannot see the metamethods of a value whose metatable is protected.
-local debug_library = M.optional_global(function() return debug end)
-if type(debug_library) ~= 'table' then debug_library = nil end
-M.debug_library = debug_library
-
 -- A host may keep only some of the debug library, so each function is
 -- looked for on its own.
+local debug_getmetatable =
+    M.optional_global(function() return debug.getmetatable end)
+local debug_setmetatable =
+    M.optional_global(function() return debug.setmetatable end)
 local getinfo = M.optional_global(function() return debug.getinfo end)
 local traceback = M.optional_global(function() return debug.traceback end)
 
@@ -78,14 +75,13 @@ function M.traceback(level)
 end
 
 --- The metatable of a value, read past a `__metatable` field where the
--- debug library is available.
+-- host has debug.getmetatable.
 --
 -- Without it this is getmetatable, which answers the `__metatable`
--- field of a protected metatable instead (see `debug_library`).
+-- field of a protected metatable instead.
 -- @param value Any value.
 -- @return The value's metatable, or nil when it has none.
-M.raw_getmetatable = debug_library and debug_library.getmetatable
-    or getmetatable
+M.raw_getmetatable = debug_getmetatable or getmetatable
 
 -- Builds a bitwise operator that works four bits at a time from a
 -- 16 x 16 table of nibble results, so a 32-bit operation takes eight
@@ -233,12 +229,12 @@ end
 -- tostring's result for a table or userdata with its metatable set
 -- aside, so a __tostring cannot answer: 'table: 0x...'.
 local function raw_tostring(value, metatable)
-  if not (debug_library and debug_library.setmetatable) then
+  if not debug_setmetatable then
     return type(value)
   end
-  debug_library.setmetatable(value, nil)
+  debug_setmetatable(value, nil)
   local text = tostring(value)
-  debug_library.setmetatable(value, metatable)
+  debug_setmetatable(value, metatable)
   return text
 end
 
