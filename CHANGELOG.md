@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `flow_control.finally`, a `try` clause that always runs. `try` returns
+  what its body or the matching handler returns.
 - `rotate_left` and `rotate_right` on `List` and strings: the named form
   of `<<` and `>>` for Lua versions without those operators.
 - `llx.compat.optional_global(function() return name end)`: a global
@@ -58,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `try` rethrows an unhandled string error unchanged.
 - A dataclass whose fields all have defaults takes them when called with
   `{}`, which it stored in its first field.
 - A checked `method` names the expected and actual types on a mismatch
