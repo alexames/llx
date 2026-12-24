@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `memoize` and the `cache` decorator tell apart calls whose arguments
+  differ in type, count or nils, and keep every return value.
 - `functional`: `cartesian_product` of an empty sequence is empty;
   `zip_longest` accepts a trailing `List`; `reduce_right` works without an
   initial value; `accumulate` with one no longer skips a `List`'s first

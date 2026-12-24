@@ -1102,7 +1102,8 @@ function enumerate(sequence, start)
 end
 
 --- Creates a memoized version of a function.
--- Caches results based on arguments for faster repeated calls.
+-- Caches results based on arguments for faster repeated calls. Arguments
+-- are compared as table keys are: tables by identity, others by value.
 -- @param func Function to memoize
 -- @param key_func Optional function to compute cache key from arguments
 -- @return Memoized function
@@ -1112,30 +1113,43 @@ end
 --   return fib(n-1) + fib(n-2)
 -- end)
 function memoize(func, key_func)
-  local cache = {}
+  -- Stand-ins for the two values that cannot be table keys.
+  local NIL, NAN = {}, {}
+  local RESULT = {}
 
-  key_func = key_func or function(...)
-    local args = {...}
-    local n = select('#', ...)
-    if n == 0 then return "" end
-    if n == 1 then return args[1] end
-    -- Use \0 as separator (cannot appear in tostring output) and include
-    -- argument count to avoid collisions between different arities.
-    local parts = {tostring(n)}
-    for i = 1, n do
-      parts[i + 1] = tostring(args[i])
-    end
-    return table.concat(parts, "\0")
+  local function as_key(value)
+    if value == nil then return NIL end
+    if value ~= value then return NAN end
+    return value
   end
 
+  -- A tree with one level per argument, so that arguments are compared as
+  -- table keys are, and calls with different counts stay apart.
+  local root = {}
+
   return function(...)
-    local key = key_func(...)
-    if cache[key] ~= nil then
-      return cache[key]
+    local keys
+    if key_func then
+      keys = {n = 1, (key_func(...))}
+    else
+      keys = compat.pack(...)
     end
-    local result = func(...)
-    cache[key] = result
-    return result
+    local node = root
+    for i = 1, keys.n do
+      local key = as_key(keys[i])
+      local child = node[key]
+      if child == nil then
+        child = {}
+        node[key] = child
+      end
+      node = child
+    end
+    local result = node[RESULT]
+    if result == nil then
+      result = compat.pack(func(...))
+      node[RESULT] = result
+    end
+    return unpack(result, 1, result.n)
   end
 end
 
