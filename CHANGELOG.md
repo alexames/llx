@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `repr` brackets reserved words used as keys and marks a cycle as
+  `{...}`. `tostringf` writes strings that evaluate to the original,
+  formats functions and collections, and defaults to `styles.minimal`.
 - `split('')` raises and `count('')` returns, where both hung;
   `truncate` never returns more than the maximum length; and `template`
   accepts names with underscores.

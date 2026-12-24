@@ -24,6 +24,10 @@ local KEYWORDS = Set{
 
 local NAME_PATTERN = '^%a%w*$'
 
+--- Formats a value as Lua source.
+-- @param value The value to format
+-- @param style One of `styles` (default: `styles.minimal`)
+-- @return The formatted string
 function tostringf(value, style)
   local formatter = StringFormatter(style)
   formatter:format(value)
@@ -34,18 +38,22 @@ function default_formatter(self, value)
   self:insert(value)
 end
 
+local function opaque_formatter(self, value)
+  self:insert(tostring(value))
+end
+
 local function table_is_list(t)
   local count = 0
   for k, _ in compat.pairs(t) do
     if type(k) ~= 'number' then return false end
     count = count + 1
   end
-  return count == #t
+  return count == compat.len(t)
 end
 
 StringFormatter = class 'StringFormatter' {
   __init = function(self, style, buffer, indentation_level)
-    self._style = style
+    self._style = style or styles.minimal
     self._buffer = buffer or Table{}
     self._indentation_level = indentation_level or 0
   end,
@@ -75,6 +83,11 @@ StringFormatter = class 'StringFormatter' {
   boolean = function(self, value) self:insert(tostring(value)) end,
   number = default_formatter,
   string = function(self, value)
+    if value:find('[%c\\]') then
+      -- Escapes, with each newline as \n so that it stays on one line.
+      self:insert((compat.format('%q', value):gsub('\\\n', '\\n')))
+      return
+    end
     local begin_quote
     local end_quote
     if not value:match("'") then
@@ -82,20 +95,22 @@ StringFormatter = class 'StringFormatter' {
     elseif not value:match('"') then
       begin_quote, end_quote = '"', '"'
     else
-      local count = 0
+      local count = -1
       repeat
-        end_quote = ']' .. string.rep('=', count) .. ']'
         count = count + 1
-      until not value:match(end_quote)
+        end_quote = ']' .. string.rep('=', count) .. ']'
+        -- The first match must be the delimiter itself, not one that the
+        -- value's last characters start.
+      until (value .. end_quote):find(end_quote, 1, true) == #value + 1
       begin_quote = '[' .. string.rep('=', count) .. '['
     end
     self:insert(begin_quote)
     self:insert(value)
     self:insert(end_quote)
   end,
-  ['function'] = default_formatter,
-  thread = default_formatter,
-  userdata = default_formatter,
+  ['function'] = opaque_formatter,
+  thread = opaque_formatter,
+  userdata = opaque_formatter,
 
   new_line = function(self)
     self._new_line_pending = true
@@ -111,8 +126,8 @@ StringFormatter = class 'StringFormatter' {
     self:table_begin()
     local value_formatter = style and self:clone(style) or self
     if table_is_list(value) then
-      for i, v in ipairs(value) do
-        local final_field = i == #value
+      for i, v in compat.ipairs(value) do
+        local final_field = i == compat.len(value)
         if self._new_line_pending then
           self:actually_add_new_line()
         end
@@ -120,9 +135,12 @@ StringFormatter = class 'StringFormatter' {
         self:table_field_delimiter(final_field)
       end
     else
-      for k, v in compat.pairs(value) do
-        local final_field = next(value, k) == nil
-        self:table_field(k, v, final_field, value_formatter)
+      local iterator, state, control = compat.pairs(value)
+      local k, v = iterator(state, control)
+      while k ~= nil do
+        local next_k, next_v = iterator(state, k)
+        self:table_field(k, v, next_k == nil, value_formatter)
+        k, v = next_k, next_v
       end
     end
     self:table_end()
