@@ -1,4 +1,5 @@
 local unit = require 'llx.unit'
+local compat = require 'llx.compat'
 local llx = require 'llx'
 local dataclass = require 'llx.dataclass'.dataclass
 
@@ -216,6 +217,84 @@ describe('dataclass called with an empty table', function()
     local Box = llx.dataclass('Box', {{name = 'items'}})
     local items = {}
     expect(rawequal(Box(items).items, items)).to.be_true()
+  end)
+end)
+
+
+describe('dataclass arguments', function()
+  it('takes an instance as a value, not as keywords', function()
+    local Point = dataclass('Point', {{name = 'x'}, {name = 'y'}})
+    local Box = dataclass('Box', {{name = 'x'}})
+    local point = Point(1, 2)
+    expect(rawequal(Box(point).x, point)).to.be_true()
+    expect(rawequal(Box{x = point}.x, point)).to.be_true()
+  end)
+
+  it('rejects unknown keywords', function()
+    local Config = dataclass('Config', {{name = 'host'}})
+    local ok, err = pcall(function() Config{host = 'a', prot = 9} end)
+    expect(ok).to.be_false()
+    expect(err).to.contain('unknown field "prot"')
+    expect(err).to.contain('test_dataclass')
+  end)
+
+  it('rejects extra positional arguments', function()
+    local Config = dataclass('Config', {{name = 'host'}})
+    local ok, err = pcall(function() Config('a', 1) end)
+    expect(ok).to.be_false()
+    expect(err).to.contain('expects at most 1 argument, got 2')
+    expect(err).to.contain('test_dataclass')
+  end)
+
+  it('leaves the arguments of a subclass __init to it', function()
+    local Point = dataclass('Point', {{name = 'x'}, {name = 'y'}})
+    local Named = llx.class 'Named' : extends(Point) {
+      __init = function(self, x, y, label) self.label = label end,
+    }
+    expect(Named(1, 2, 'here').label).to.be_equal_to('here')
+  end)
+
+  it('takes its fields from any sequence', function()
+    local Point = dataclass('Point', llx.Tuple{{name = 'x'}, {name = 'y'}})
+    expect(Point(1, 2).y).to.be_equal_to(2)
+  end)
+end)
+
+describe('dataclass and other types', function()
+  it('replace keeps the class of a subclass instance', function()
+    local Point = dataclass('Point', {{name = 'x'}, {name = 'y'}})
+    local Sub = llx.class 'Sub' : extends(Point) {}
+    local replaced = Sub(1, 2):replace{x = 3}
+    expect(llx.isinstance(replaced, Sub)).to.be_true()
+    expect(replaced.x).to.be_equal_to(3)
+    expect(replaced.y).to.be_equal_to(2)
+  end)
+
+  it('equals only instances of the same dataclass', function()
+    local fields = {{name = 'x'}}
+    local A, B = dataclass('A', fields), dataclass('B', fields)
+    local Sub = llx.class 'Sub' : extends(A) {}
+    local equals = compat.equals
+    expect(equals(A(1), B(1))).to.be_false()
+    expect(equals(A(1), {x = 1})).to.be_false()
+    expect(equals({x = 1}, A(1))).to.be_false()
+    expect(equals(A(1), Sub(1))).to.be_true()
+    expect(hash(A(1))).to.be_equal_to(hash(Sub(1)))
+  end)
+
+  it('compares its fields as compat.equals does', function()
+    local Box = dataclass('Box', {{name = 'x'}})
+    expect(Box(llx.Tuple{1}) == Box({1})).to.be_true()
+  end)
+
+  it('presents the fields of a frozen instance to pairs', function()
+    local Point = dataclass('Point', {{name = 'x'}, {name = 'y'}},
+                            {immutable = true})
+    local seen = {}
+    local _, state = compat.pairs(Point(1, 2))
+    expect(state).to.be_nil()
+    for k, v in compat.pairs(Point(1, 2)) do seen[k] = v end
+    expect(llx.Table.deep_equal(seen, {x = 1, y = 2})).to.be_true()
   end)
 end)
 

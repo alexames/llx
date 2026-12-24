@@ -8,12 +8,14 @@
 -- by letting code thread errors and absent values through without
 -- pcall/error.
 --
--- All four constructors return immutable instances with structural
--- equality, value-based hashing, and the standard transformer
--- methods (map, and_then, or_else, unwrap, unwrap_or).
+-- All four constructors return instances with structural equality,
+-- value-based hashing, and the standard transformer methods (map,
+-- and_then, or_else, unwrap, unwrap_or). Treat them as immutable: None
+-- is shared.
 -- @module llx.result
 
 local class_module = require 'llx.class'
+local compat = require 'llx.compat'
 local environment = require 'llx.environment'
 
 local _ENV, _M = environment.create_module_environment()
@@ -77,7 +79,8 @@ Result = class 'Result' {
   end,
 
   __eq = function(self, other)
-    return self._kind == other._kind and self._value == other._value
+    return self._kind == other._kind
+        and compat.equals(self._value, other._value)
   end,
 
   __hash = function(self, result)
@@ -164,7 +167,7 @@ Option = class 'Option' {
 
   __eq = function(self, other)
     if self._kind ~= other._kind then return false end
-    return self._value == other._value
+    return compat.equals(self._value, other._value)
   end,
 
   __hash = function(self, result)

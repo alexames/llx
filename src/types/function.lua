@@ -40,6 +40,8 @@ function metatable:__tostring()
   return 'Function'
 end
 
+function metatable:__repr() return 'Function' end
+
 setmetatable(Function, metatable)
 
 return _M

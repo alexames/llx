@@ -161,6 +161,26 @@ describe('DefaultDict', function()
   end)
 end)
 
+describe('DefaultDict values', function()
+  local function new() return DefaultDict(function() return 0 end) end
+
+  it('hashes equal dicts alike whatever the insertion order', function()
+    for _ = 1, 20 do
+      local a, b = llx.List{1}, llx.List{1}
+      local c = new():set(a, 1):set(b, 2)
+      local d = new():set(b, 2):set(a, 1)
+      expect(c == d).to.be_true()
+      expect(hash(c)).to.be_equal_to(hash(d))
+    end
+  end)
+
+  it('compares them by the rules of Lua 5.3 everywhere', function()
+    expect(new():set('k', llx.List{1}) == new():set('k', {1})).to.be_true()
+    expect(new():set('k', 1) == new():set('k', 1):set('j', 1))
+      .to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

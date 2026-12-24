@@ -257,6 +257,7 @@ local BOOKKEEPING_FIELDS = {
   __defaultindex = true,
   __is_llx_class = true,
   __metafields = true,
+  __find_property = true,
   __name = true,
   __properties = true,
   __subclass_tables = true,
@@ -282,6 +283,32 @@ local function find_metafield(base, key)
   return nil
 end
 
+-- Reads a key through a metafield that is either a function or a table.
+local function index_through(index, t, k)
+  if type(index) == 'function' then return index(t, k) end
+  return index[k]
+end
+
+--- Builds the __index of a class with several bases, at least one of
+-- which customizes it: each base in turn resolves the key its own way.
+local function multiple_index(class_table)
+  local default_index = class_table.__defaultindex
+  local indexes = {}
+  for i, base in ipairs(class_table.__superclasses) do
+    -- A base that is not an llx class is read as a table.
+    indexes[i] = base.__metafields and base.__index or base
+  end
+  return function(t, k)
+    local value = rawget(class_table, k)
+    if value ~= nil then return value end
+    for i = 1, #indexes do
+      value = index_through(indexes[i], t, k)
+      if value ~= nil then return value end
+    end
+    return default_index(t, k)
+  end
+end
+
 --- Builds the __index of a class that inherits a customized one.
 --
 -- The class's own fields come first: the inherited function resolves
@@ -293,14 +320,13 @@ local function inherited_index(class_table)
   for _, base in ipairs(class_table.__superclasses) do
     local index = base.__metafields and base.__index
     if index ~= nil and index ~= base.__defaultindex then
+      if #class_table.__superclasses > 1 then
+        return multiple_index(class_table)
+      end
       return function(t, k)
         local value = rawget(class_table, k)
         if value ~= nil then return value end
-        if type(index) == 'function' then
-          value = index(t, k)
-        else
-          value = index[k]
-        end
+        value = index_through(index, t, k)
         if value ~= nil then return value end
         return default_index(t, k)
       end
@@ -309,11 +335,50 @@ local function inherited_index(class_table)
   return default_index
 end
 
+--- Builds the __newindex of a class that inherits one.
+--
+-- The first base's applies, except that a property of a later base is
+-- written through that base's own __newindex.
+-- @return The handler, or nil if no base has one
+local function inherited_newindex(class_table)
+  local bases, handlers = {}, {}
+  for _, base in ipairs(class_table.__superclasses) do
+    local handler = base.__metafields and base.__newindex
+    if handler then
+      bases[#bases + 1] = base
+      handlers[#handlers + 1] = handler
+    end
+  end
+  if #handlers <= 1 then return handlers[1] end
+  return function(t, k, v)
+    local handler = handlers[1]
+    -- nil too where a base ahead of the property's hides it.
+    local property = class_table.__find_property(k)
+    if property ~= nil then
+      for i, base in ipairs(bases) do
+        if base.__find_property(k) == property then
+          handler = handlers[i]
+          break
+        end
+      end
+    end
+    if type(handler) == 'function' then
+      handler(t, k, v)
+    else
+      handler[k] = v
+    end
+  end
+end
+
 --- Sets a metafield the class does not define itself to the value it
 -- inherits, which is nil when no base has one.
 local function inherit_metafield(class_table, key)
   if key == '__index' then
     rawset(class_table, key, inherited_index(class_table))
+    return
+  end
+  if key == '__newindex' then
+    rawset(class_table, key, inherited_newindex(class_table))
     return
   end
   local value = nil
@@ -556,7 +621,7 @@ local function create_class_definer(class_table, class_table_proxy)
         end
 
         -- Bi-directional extends/extendedby bookkeeping.
-        class_table.__superclasses[i] = base
+        table.insert(class_table.__superclasses, base)
         local extendedby = base.__subclasses
         if extendedby then
           extendedby[class_table.__name] = class_table_proxy
@@ -795,6 +860,34 @@ local function create_internal_class_table(name)
     __isinstance = __isinstance;
 
     __is_llx_class = true;
+
+    -- Finds the property of a name on the class or the nearest ancestor
+    -- that has it. A class that defines the name as a plain field hides
+    -- the properties behind it. Returns the property's table of `get` and
+    -- `set`, or nil, and whether a plain field ended the search.
+    __find_property = function(k)
+      -- `__metafields` holds only what the class itself defines, where
+      -- reading `__properties` directly would answer an ancestor's.
+      local properties = class_table.__metafields.__properties
+      if properties and properties[k] ~= nil then
+        return properties[k], false
+      end
+      -- Every class has a `class` field, which hides nothing.
+      if k ~= 'class' and rawget(class_table, k) ~= nil then
+        return nil, true
+      end
+      for _, base in ipairs(class_table.__superclasses) do
+        local find = base.__find_property
+        if find then
+          local property, hidden = find(k)
+          if property ~= nil or hidden then return property, hidden end
+        elseif base[k] ~= nil then
+          -- A base that is not an llx class is read as a table.
+          return nil, true
+        end
+      end
+      return nil, false
+    end;
   }
   -- Not recorded in __metafields, so a __tostring the class or a base
   -- class defines replaces it rather than being shadowed by it.

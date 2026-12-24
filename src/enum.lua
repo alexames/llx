@@ -175,7 +175,10 @@ flag_metatable = {
     if k == 'name' then
       -- Build the name lazily from the bit composition so combined
       -- flags get useful names too.
-      return tostring(self):match('%.(.*)$') or ''
+      local prefix = self.enum.__name .. '.'
+      local text = tostring(self)
+      if text:sub(1, #prefix) ~= prefix then return '' end
+      return text:sub(#prefix + 1)
     end
     return nil
   end,

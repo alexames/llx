@@ -53,12 +53,13 @@ function with(resource, fn)
   end
   local results = compat.pack(pcall(fn, resource))
   local ok = results[1]
-  local err = ok and nil or results[2]
+  local err = nil
+  if not ok then err = results[2] end
 
   local close = cleanup_function(resource)
   if close then
-    -- Cleanup errors are reported via stderr but do not mask the
-    -- original error. If fn succeeded and cleanup raised, the
+    -- A cleanup error does not mask the original error; it is
+    -- dropped. If fn succeeded and cleanup raised, the
     -- cleanup error is re-raised; this matches Python's behavior
     -- where __exit__ exceptions during a non-exceptional flow
     -- propagate.
@@ -85,6 +86,8 @@ function closing(resource)
   end
   return setmetatable({_inner = resource}, {
     __index = resource,
+    -- A method called on the wrapper receives the wrapper as self.
+    __newindex = resource,
     __close = function(self)
       self._inner:close()
     end,

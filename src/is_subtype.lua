@@ -166,7 +166,31 @@ local unify_key = {}
 -- reached through an Unpack(Ts) list entry (Tuple elements, Callable
 -- params or returns): an Unpack is a list entry, so it surfaces here
 -- as the entry walk descends the same lists.
-local function collect_type_vars(t, vars, seen, param_specs, tvts)
+local collect_type_vars
+
+-- Collects from a parameter list, or from the ParamSpec, Concatenate
+-- (a typed prefix and a ParamSpec) or AnyParams standing in for one.
+local function collect_parameter_vars(params, vars, seen, param_specs,
+                                      tvts)
+  if type(params) ~= 'table' or is_any_params(params) then
+    return
+  end
+  local entries, param_spec = params, nil
+  if is_param_spec(params) then
+    entries, param_spec = {}, params
+  elseif is_concatenate(params) then
+    entries = rawget(params, 'prefix')
+    param_spec = rawget(params, 'param_spec')
+  end
+  if param_spec ~= nil and param_specs ~= nil then
+    param_specs[param_spec] = true
+  end
+  for _, entry in ipairs(entries) do
+    collect_type_vars(entry, vars, seen, param_specs, tvts)
+  end
+end
+
+function collect_type_vars(t, vars, seen, param_specs, tvts)
   if type(t) ~= 'table' then
     return
   end
@@ -221,16 +245,8 @@ local function collect_type_vars(t, vars, seen, param_specs, tvts)
                     param_specs, tvts)
   collect_type_vars(rawget(t, 'value_type'), vars, seen,
                     param_specs, tvts)
-  local params = rawget(t, 'params')
-  if is_param_spec(params) then
-    if param_specs ~= nil then
-      param_specs[params] = true
-    end
-  elseif params ~= nil and not is_any_params(params) then
-    for _, param in ipairs(params) do
-      collect_type_vars(param, vars, seen, param_specs, tvts)
-    end
-  end
+  collect_parameter_vars(rawget(t, 'params'), vars, seen,
+                         param_specs, tvts)
   local returns = rawget(t, 'returns')
   if returns ~= nil and not is_any_params(returns) then
     for _, entry in ipairs(returns) do
@@ -254,16 +270,7 @@ end
 -- analog of param_specs.
 local function collect_signature_type_vars(sig, vars, param_specs, tvts)
   local seen = {}
-  local params = sig.params
-  if is_param_spec(params) then
-    if param_specs ~= nil then
-      param_specs[params] = true
-    end
-  elseif type(params) == 'table' and not is_any_params(params) then
-    for _, entry in ipairs(params) do
-      collect_type_vars(entry, vars, seen, param_specs, tvts)
-    end
-  end
+  collect_parameter_vars(sig.params, vars, seen, param_specs, tvts)
   local returns = sig.returns
   if type(returns) == 'table' and not is_any_params(returns) then
     for _, entry in ipairs(returns) do
@@ -326,8 +333,40 @@ end
 -- or a still-unbound ParamSpec). The captured value stands in for the
 -- whole list, so the arity/variance checks then see the concrete
 -- shape (including any trailing VARARG tail or AnyParams-ness the
--- capture preserved verbatim).
+-- capture preserved verbatim). A Concatenate over a captured ParamSpec
+-- likewise becomes its prefix followed by the capture.
 local function resolve_param_spec(params, unify)
+  if unify ~= nil and is_concatenate(params) then
+    local captured = unify.param_bindings[rawget(params, 'param_spec')]
+    if captured == nil then
+      return params
+    end
+    local entries = {}
+    for i, entry in ipairs(rawget(params, 'prefix')) do
+      entries[i] = entry
+    end
+    if is_any_params(captured) then
+      entries[#entries + 1] = VARARG
+      return entries
+    end
+    if is_param_spec(captured) then
+      entries[#entries + 1] = captured
+      return matchers.Concatenate(compat.unpack(entries))
+    end
+    local param_spec = nil
+    if is_concatenate(captured) then
+      param_spec = rawget(captured, 'param_spec')
+      captured = rawget(captured, 'prefix')
+    end
+    for _, entry in ipairs(captured) do
+      entries[#entries + 1] = entry
+    end
+    if param_spec == nil then
+      return entries
+    end
+    entries[#entries + 1] = param_spec
+    return matchers.Concatenate(compat.unpack(entries))
+  end
   if unify ~= nil and is_param_spec(params) then
     local captured = unify.param_bindings[params]
     if captured ~= nil then
@@ -348,16 +387,8 @@ local function param_spec_occurs(ps, value)
   if rawequal(ps, value) then
     return true
   end
-  if type(value) ~= 'table' or is_any_params(value) then
-    return false
-  end
-  if is_param_spec(value) then
-    return rawequal(ps, value)
-  end
   local specs = {}
-  for _, entry in ipairs(value) do
-    collect_type_vars(entry, {}, {}, specs)
-  end
+  collect_parameter_vars(value, {}, {}, specs)
   return specs[ps] == true
 end
 
@@ -424,6 +455,16 @@ local function concatenate_compatible(sub_params, super_params, in_progress)
   end
   local prefix = rawget(concat, 'prefix')
   local concat_ps = rawget(concat, 'param_spec')
+  -- A ParamSpec on the other side captures the Concatenate whole.
+  if is_param_spec(other) then
+    return unify.unifiable_params[other] ~= nil
+       and bind_param_spec(unify, other, concat)
+  end
+  -- AnyParams constrains no parameter, the prefix included.
+  if is_any_params(other) then
+    return unify.unifiable_params[concat_ps] == nil
+        or bind_param_spec(unify, concat_ps, other)
+  end
   -- Validate that the other side has enough elements for the prefix
   if type(other) ~= 'table' or #other < #prefix then
     return false
@@ -434,6 +475,10 @@ local function concatenate_compatible(sub_params, super_params, in_progress)
   -- super=other, sub=concat prefix); if it's on the super side, then
   -- it's covariant (is_subtype(concat_prefix, other_prefix)).
   for i = 1, #prefix do
+    -- A variadic region promises no value at this position.
+    if other[i] == VARARG or is_unpack(other[i]) then
+      return false
+    end
     if is_sub then
       if not is_subtype_impl(other[i], prefix[i], in_progress) then
         return false
@@ -833,11 +878,11 @@ end
 --
 -- - Type-specific constraints are enforced ONLY by the __validate hook
 --   of the schema's declared `type`. A `minimum` on a Union-typed
---   schema, `properties` on a List-typed one, or `prefix_items` with no
---   `items` alongside it are all DEAD -- the value level never reads
---   them. A dead constraint must not be credited as a narrowing on the
---   subtype side (that would accept values the supertype rejects), nor
---   demanded on the supertype side. See schema_enforces / effective.
+--   schema or `properties` on a List-typed one is DEAD -- the value
+--   level never reads it. A dead constraint must not be credited as a
+--   narrowing on the subtype side (that would accept values the
+--   supertype rejects), nor demanded on the supertype side. See
+--   schema_enforces / effective.
 -- - A schema with no `type` accepts NOTHING: check_field raises on it.
 --   It is treated as undecidable rather than as a top type.
 --
@@ -942,16 +987,6 @@ local function effective(s, key, group)
   return rawget(s, key)
 end
 
--- `prefix_items` is read only inside List's __validate *after* it has
--- returned early on a missing `items` (see llx.types.list), so a
--- prefix-only list schema constrains nothing.
-local function effective_prefix_items(s)
-  if effective(s, 'items', 'items') == nil then
-    return nil
-  end
-  return rawget(s, 'prefix_items')
-end
-
 -- `type_schemas` (per-member schemas for a union-typed schema) is
 -- enforced by the Union matcher's own __validate; see schema_enforces.
 local function effective_type_schemas(s)
@@ -971,7 +1006,8 @@ local function is_schema(t)
     return false
   end
   local mt = getmetatable(t)
-  if mt ~= nil and rawget(mt, '__is_llx_schema') == true then
+  if type(mt) == 'table'
+      and rawget(mt, '__is_llx_schema') == true then
     return true
   end
   return rawget(t, 'type') ~= nil
@@ -983,19 +1019,8 @@ end
 -- `minimum` on a Union-typed schema narrows nothing.
 local function schema_is_unconstrained(s)
   for key, group in compat.pairs(schema_constraint_groups) do
-    if rawget(s, key) ~= nil then
-      local live
-      if key == 'prefix_items' then
-        -- The one key with a second condition: List's __validate returns
-        -- early on a missing `items`, so a prefix-only list schema
-        -- constrains nothing.
-        live = effective_prefix_items(s)
-      else
-        live = effective(s, key, group)
-      end
-      if live ~= nil then
-        return false
-      end
+    if effective(s, key, group) ~= nil then
+      return false
     end
   end
   return true
@@ -1223,26 +1248,26 @@ end
 -- including ones `b` rejects -- so it holds only when `b`'s field
 -- forbids nothing.
 --
--- `required` is subtler than it looks: Table's __validate enforces it
--- only for names that ALSO appear in `properties` (the presence check
--- lives inside the `pairs(properties)` walk), so a name required without
--- a property spec is never enforced and cannot be credited as a
--- presence guarantee.
+-- Table's __validate enforces every `required` name, whether or not
+-- `properties` describes it, so `a` must require each one too. Where `b`
+-- describes the name and `a` does not, `a`'s requirement is not credited;
+-- that is stricter than it need be, never unsound.
 local function properties_contained(a, b, in_progress)
   local a_properties = effective(a, 'properties', 'shape')
   local b_properties = effective(b, 'properties', 'shape')
   local b_required = effective(b, 'required', 'shape')
-  if b_required ~= nil and b_properties ~= nil then
+  if b_required ~= nil then
     local a_required = effective(a, 'required', 'shape')
     for _, name in ipairs(b_required) do
-      if b_properties[name] ~= nil then
-        local guaranteed = a_required ~= nil
-            and a_properties ~= nil
-            and a_properties[name] ~= nil
-            and list_contains(a_required, name)
-        if not guaranteed then
-          return false
-        end
+      if a_required == nil or not list_contains(a_required, name) then
+        return false
+      end
+      local b_describes = b_properties ~= nil
+          and b_properties[name] ~= nil
+      local a_describes = a_properties ~= nil
+          and a_properties[name] ~= nil
+      if b_describes and not a_describes then
+        return false
       end
     end
   end
@@ -1262,37 +1287,40 @@ local function properties_contained(a, b, in_progress)
   return true
 end
 
--- List shape: `items` applies to every element, `prefix_items` per
--- position (and only alongside `items`; see effective_prefix_items).
--- Both are covariant -- a list schema describes values its holder
--- observes -- and an element constraint `b` sets that `a` lacks holds
--- only when `b`'s constraint forbids nothing, as for a table property.
--- A longer `a` prefix is narrower, so only a SHORTER one is refused.
+-- One list position: `b` constrains it with `b_entry` and `a` with
+-- `a_entry`, nil where a schema leaves the position alone.
+local function position_contained(a_entry, b_entry, in_progress)
+  if b_entry == nil then
+    return true
+  end
+  if a_entry == nil then
+    return position_forbids_nothing(b_entry)
+  end
+  return is_subtype_impl(a_entry, b_entry, in_progress)
+end
+
+-- List shape: `prefix_items` constrains the first elements one by one
+-- and `items` every element after them. Both are covariant -- a list
+-- schema describes values its holder observes -- so each position is
+-- compared under whichever of the two governs it on each side, up to
+-- the longer prefix, and then the rest.
 local function items_contained(a, b, in_progress)
+  local a_items = effective(a, 'items', 'items')
   local b_items = effective(b, 'items', 'items')
-  if b_items ~= nil then
-    local a_items = effective(a, 'items', 'items')
-    if a_items == nil then
-      if not position_forbids_nothing(b_items) then
-        return false
-      end
-    elseif not is_subtype_impl(a_items, b_items, in_progress) then
+  local a_prefix = effective(a, 'prefix_items', 'items') or {}
+  local b_prefix = effective(b, 'prefix_items', 'items') or {}
+  if a_items == nil and b_items ~= nil then
+    -- A prefix alone is not credited against a `b` that constrains
+    -- every element; stricter than it need be, never unsound.
+    a_prefix = {}
+  end
+  for i = 1, math.max(#a_prefix, #b_prefix) do
+    if not position_contained(a_prefix[i] or a_items,
+                              b_prefix[i] or b_items, in_progress) then
       return false
     end
   end
-  local b_prefix = effective_prefix_items(b)
-  if b_prefix ~= nil then
-    local a_prefix = effective_prefix_items(a)
-    if a_prefix == nil or #a_prefix < #b_prefix then
-      return false
-    end
-    for i = 1, #b_prefix do
-      if not is_subtype_impl(a_prefix[i], b_prefix[i], in_progress) then
-        return false
-      end
-    end
-  end
-  return true
+  return position_contained(a_items, b_items, in_progress)
 end
 
 -- Per-union-member schemas. Same shape as properties: every member `b`
@@ -1815,8 +1843,7 @@ end
 --   carries no structure. Every rule mirrors the value level, so a
 --   constraint the declared type's `__validate` never reads (a
 --   `minimum` on a Union-typed schema, `properties` on a List-typed
---   one, `prefix_items` with no `items`, a `required` name with no
---   `properties` entry) is dead and is credited to neither side, and a
+--   one) is dead and is credited to neither side, and a
 --   schema with no `type` -- which `check_field` raises on, so it
 --   accepts nothing -- is undecidable rather than a top type. A plain
 --   `{type = ..., <constraints>}` definition table counts as a schema
@@ -2092,11 +2119,13 @@ local function signature_rules(sub, super, in_progress)
   -- super-side one stays universal (see param_spec_compatible). Once
   -- handled, the per-position parameter arity/variance checks below
   -- are skipped; returns are still compared.
-  local params_spec =
-      is_param_spec(sub_params) or is_param_spec(super_params)
-  local params_concat =
-      is_concatenate(sub_params) or is_concatenate(super_params)
-  if (params_spec or params_concat)
+  -- A Concatenate, which ends in a ParamSpec, goes the same way.
+  local sub_params_spec =
+      is_param_spec(sub_params) or is_concatenate(sub_params)
+  local super_params_spec =
+      is_param_spec(super_params) or is_concatenate(super_params)
+  local params_spec = sub_params_spec or super_params_spec
+  if params_spec
       and not param_spec_compatible(sub_params, super_params, in_progress)
   then
     return false
@@ -2129,7 +2158,7 @@ local function signature_rules(sub, super, in_progress)
     end
   end
   local sub_params_fixed, sub_params_variadic
-  if not is_any_params(sub_params) and not is_param_spec(sub_params)
+  if not is_any_params(sub_params) and not sub_params_spec
       and not params_unpack then
     sub_params_fixed, sub_params_variadic =
         split_variadic(sub_params)
@@ -2142,7 +2171,7 @@ local function signature_rules(sub, super, in_progress)
   end
   local super_params_fixed, super_params_variadic
   if not is_any_params(super_params)
-      and not is_param_spec(super_params) and not params_unpack then
+      and not super_params_spec and not params_unpack then
     super_params_fixed, super_params_variadic =
         split_variadic(super_params)
     if super_params_fixed == nil then

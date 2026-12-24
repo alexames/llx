@@ -150,6 +150,37 @@ describe('closing', function()
   end)
 end)
 
+
+describe('errors and state in cleanup', function()
+  it('passes __close no error when fn succeeds', function()
+    local r = make_meta_resource()
+    expect(with(r, function() return 'result' end))
+      .to.be_equal_to('result')
+    expect(r.closed).to.be_equal_to(1)
+    expect(r.last_error).to.be_nil()
+  end)
+
+  it('passes __close the error fn raised', function()
+    local r = make_meta_resource()
+    pcall(with, r, function() error('oops', 0) end)
+    expect(r.last_error).to.be_equal_to('oops')
+  end)
+
+  it('closes a resource that has the state its wrapper set', function()
+    local at_close = nil
+    local r = {
+      count = 0,
+      add = function(self) self.count = self.count + 1 end,
+      close = function(self) at_close = self.count end,
+    }
+    with(contextlib.closing(r), function(wrapped)
+      wrapped:add()
+      wrapped:add()
+    end)
+    expect(at_close).to.be_equal_to(2)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

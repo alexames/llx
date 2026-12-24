@@ -144,6 +144,45 @@ describe('namedtuple', function()
   end)
 end)
 
+
+describe('namedtuple and other values', function()
+  it('equals only instances of the same namedtuple', function()
+    local A, B = namedtuple('A', {'x'}), namedtuple('B', {'x'})
+    local Sub = llx.class 'Sub' : extends(A) {}
+    expect(compat.equals(A(1), B(1))).to.be_false()
+    expect(compat.equals(A(1), {1})).to.be_false()
+    expect(compat.equals(A(1), Sub(1))).to.be_true()
+    expect(hash(A(1))).to.be_equal_to(hash(Sub(1)))
+  end)
+
+  it('compares its values as compat.equals does', function()
+    local Box = namedtuple('Box', {'x'})
+    expect(Box(llx.Tuple{1}) == Box({1})).to.be_true()
+  end)
+
+  it('keeps its own copy of the field names', function()
+    local fields = {'x', 'y'}
+    local Point = namedtuple('Point', fields)
+    fields[1] = 'z'
+    expect(tostring(Point(1, 2))).to.be_equal_to('Point(x=1, y=2)')
+    expect(Point(1, 2):fields()[1]).to.be_equal_to('x')
+    expect(Point(1, 2):as_table().x).to.be_equal_to(1)
+  end)
+
+  it('takes its fields from any sequence', function()
+    local Point = namedtuple('Point', llx.Tuple{'x', 'y'})
+    expect(Point(1, 2).y).to.be_equal_to(2)
+  end)
+
+  it('presents its values to pairs', function()
+    local Point = namedtuple('Point', {'x', 'y'})
+    local seen = {}
+    for k, v in compat.pairs(Point(1, 2)) do seen[k] = v end
+    expect(llx.Table.deep_equal(seen, {1, 2})).to.be_true()
+    expect(llx.repr(Point(1, 2))).to.be_equal_to('{1,2}')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

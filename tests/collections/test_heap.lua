@@ -161,6 +161,60 @@ describe('Heap', function()
   end)
 end)
 
+describe('Heap sources and order', function()
+  local function by_priority(a, b) return a.p < b.p end
+
+  it('takes the elements of an iterator or collection', function()
+    expect(Heap(llx.Deque{2, 1}):pop()).to.be_equal_to(1)
+    expect(Heap(llx.Seq{2, 1}):pop()).to.be_equal_to(1)
+    expect(Heap(llx.List{2, 1}):pop()).to.be_equal_to(1)
+    expect(nlargest(llx.Seq{1, 3, 2}, 1)).to.match_table({3})
+    expect(nsmallest(llx.Seq{2, 1, 3}, 1)).to.match_table({1})
+  end)
+
+  it('copies a Heap with its comparator', function()
+    local function greater(a, b) return a > b end
+    local original = Heap{1, 3, 2, less = greater}
+    local copy = Heap(original)
+    expect(copy:pop()).to.be_equal_to(3)
+    expect(compat.len(original)).to.be_equal_to(3)
+  end)
+
+  it('iterates its items', function()
+    local sum = 0
+    for _, v in Heap{1, 2, 3} do sum = sum + v end
+    expect(sum).to.be_equal_to(6)
+  end)
+
+  it('is equal whatever the order of items of one priority', function()
+    local a, b, c = {p = 1}, {p = 1}, {p = 1}
+    expect(Heap{a, b, less = by_priority} == Heap{b, a, less = by_priority})
+      .to.be_true()
+    expect(Heap{a, b, less = by_priority} == Heap{a, c, less = by_priority})
+      .to.be_false()
+    expect(Heap{a, a, less = by_priority} == Heap{a, b, less = by_priority})
+      .to.be_false()
+  end)
+end)
+
+describe('Heap equality of many items of one priority', function()
+  it('compares each item once when both pop in the same order', function()
+    local function never() return false end
+    local comparisons = 0
+    local item_metatable = {__eq = function(x, y)
+      comparisons = comparisons + 1
+      return x.value == y.value
+    end}
+    local a, b = Heap{less = never}, Heap{less = never}
+    for i = 1, 200 do
+      a:push(setmetatable({value = i}, item_metatable))
+      b:push(setmetatable({value = i}, item_metatable))
+    end
+    expect(a == b).to.be_true()
+    expect(comparisons).to.be_equal_to(200)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

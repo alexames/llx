@@ -200,8 +200,10 @@ end
 -- @return true iff the field is defined (and non-nil) on the module
 local function has(module, name)
   local mt = getmetatable(module)
-  if mt == nil or mt.__module == nil then return false end
-  return rawget(mt.__module, name) ~= nil
+  -- A `__metatable` field can put any value here.
+  if type(mt) ~= 'table' then return false end
+  local fields = rawget(mt, '__module')
+  return type(fields) == 'table' and rawget(fields, name) ~= nil
 end
 
 --- Wraps a function so the first call prints a one-time deprecation

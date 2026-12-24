@@ -6,6 +6,12 @@ local environment = require 'llx.environment'
 
 local _ENV, _M = environment.create_module_environment()
 
+-- The message as text; an exception may carry none, or any value.
+local function what_text(exception)
+  local what = exception.what
+  return what == nil and '' or tostring(what)
+end
+
 Exception = class 'Exception' {
   __init = function(self, what, level)
     self.what = what
@@ -17,11 +23,11 @@ Exception = class 'Exception' {
   -- traceback would just be noise. The full tostring() form (with
   -- traceback) remains the default for raw printing.
   message = function(self)
-    return self.__name .. ': ' .. self.what
+    return self.__name .. ': ' .. what_text(self)
   end,
 
   __tostring = function(self)
-    return self.__name .. ':' .. self.what .. self.traceback
+    return self.__name .. ':' .. what_text(self) .. self.traceback
   end,
 }
 

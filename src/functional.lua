@@ -39,6 +39,47 @@ local unpack = compat.unpack
 local nonnil = core.nonnil
 local noop = core.noop
 
+-- Stand-ins for the two values that cannot be table keys.
+local NIL_KEY, NAN_KEY = {}, {}
+
+-- The table key that stands for a value.
+local function table_key(value)
+  if value == nil then return NIL_KEY end
+  if value ~= value then return NAN_KEY end
+  return value
+end
+
+-- Yields (index, value) from start in steps, for as long as in_range(value)
+-- holds. Also ends when a step no longer moves the value forwards: past the
+-- largest integer it wraps around, and past 2^53 a float stands still.
+local function arithmetic_sequence(start, step, in_range)
+  local index = 0
+  local value
+  local done = false
+  return function()
+    if done then return nil end
+    local following
+    if index == 0 then
+      -- Adding 0 * step makes the first value a float if the rest will be.
+      following = start + 0 * step
+    else
+      following = value + step
+      if step > 0 then
+        done = following <= value
+      else
+        done = following >= value
+      end
+    end
+    if done or not in_range(following) then
+      done = true
+      return nil
+    end
+    value = following
+    index = index + 1
+    return index, value
+  end
+end
+
 --- Creates an iterator over a range of numbers.
 -- Similar to Python's range() function. Can be called
 -- with 1, 2, or 3 arguments.
@@ -57,18 +98,9 @@ function range(a, b, c)
   if step == 0 then
     error("range() step argument must not be zero", 2)
   end
-  local start = start - step
-  local index = 0
-  local i
-  return step > 0 and function()
-    i = (i or start) + step
-    index = index + 1
-    return i < finish and index or nil, i
-  end or function()
-    i = (i or start) + step
-    index = index + 1
-    return i > finish and index or nil, i
-  end
+  return arithmetic_sequence(start, step, step > 0
+    and function(value) return value < finish end
+    or function(value) return value > finish end)
 end
 
 --- Creates an inclusive range iterator.
@@ -84,18 +116,9 @@ function range_inclusive(a, b, c)
   if step == 0 then
     error("range_inclusive() step argument must not be zero", 2)
   end
-  local start = start - step
-  local index = 0
-  local i
-  return step > 0 and function()
-    i = (i or start) + step
-    index = index + 1
-    return i <= finish and index or nil, i
-  end or function()
-    i = (i or start) + step
-    index = index + 1
-    return i >= finish and index or nil, i
-  end
+  return arithmetic_sequence(start, step, step > 0
+    and function(value) return value <= finish end
+    or function(value) return value >= finish end)
 end
 
 -- Internal helper for control state management
@@ -134,7 +157,7 @@ function map(lambda, ...)
   local controls = {}
   local index = 0
   while true do
-    local values = List{}
+    local values = {}
     local control
     for i, sequence in ipairs(sequences) do
       control, values[i] = sequence(nil, controls[i])
@@ -146,7 +169,7 @@ function map(lambda, ...)
     end
     if control == nil then break end
     index = index + 1
-    result[index] = lambda(unpack(values))
+    result[index] = lambda(unpack(values, 1, #sequences))
   end
   return result
 end
@@ -543,6 +566,7 @@ function star_map(lambda, ...)
   local sequences = {...}
   local controls = {}
   return function()
+    if #sequences == 0 then return nil end
     local values = {}
     for i, seq in ipairs(sequences) do
       local ctrl, val = seq(nil, controls[i])
@@ -552,7 +576,7 @@ function star_map(lambda, ...)
       controls[i] = ctrl
       values[i] = val
     end
-    return lambda(unpack(values))
+    return lambda(unpack(values, 1, #sequences))
   end
 end
 
@@ -878,22 +902,24 @@ end
 
 --- Internal implementation for zip functions.
 -- @param iterators Table of iterator functions
--- @param result_handler Function to process the result tuple
+-- @param result_handler Function to process the result tuple, called as
+--   result_handler(result, 1, count)
 -- @return Iterator function
 function zip_impl(iterators, result_handler)
-  local control
+  local count = #iterators
+  local controls = {}
+  local index = 0
   return function()
+    if count == 0 then return nil end
     local result = {}
-    for i=1, #iterators do
-      local iterator = iterators[i]
-      local iterator_control
-      iterator_control, result[i] = iterator(nil, control)
-      if not iterator_control then
-        return
+    for i = 1, count do
+      controls[i], result[i] = iterators[i](nil, controls[i])
+      if controls[i] == nil then
+        return nil
       end
     end
-    control = (control or 0) + 1
-    return control, result_handler(result)
+    index = index + 1
+    return index, result_handler(result, 1, count)
   end
 end
 
@@ -902,7 +928,7 @@ end
 -- @param ... Multiple sequences
 -- @return Iterator yielding (control, table) pairs
 function zip_packed(...)
-  return zip_impl({...}, noop)
+  return zip_impl({...}, function(result) return result end)
 end
 
 --- Zips multiple sequences together, returning unpacked values.
@@ -920,37 +946,41 @@ end
 --- Returns the Cartesian product of multiple sequences.
 -- Yields all possible combinations of elements from the input sequences.
 -- @param ... Multiple sequences
--- @return Iterator, state, and initial control
+-- @return Iterator yielding (index, value1, value2, ...) tuples
 -- @usage
 -- for ctrl, a, b in cartesian_product(List{1, 2}, List{'a', 'b'}) do
 --   print(a, b)  -- (1, 'a'), (1, 'b'), (2, 'a'), (2, 'b')
 -- end
 function cartesian_product(...)
   local sequences = {...}
-  local state = {}
-  local control = {}
-  for i=1, #sequences do
-    state[i] = map(noop, sequences[i])
-    if #state[i] == 0 then return function() return nil end end
-    control[i] = 1
+  local count = #sequences
+  local lists = {}
+  local positions = {}
+  for i = 1, count do
+    lists[i] = map(noop, sequences[i])
+    if #lists[i] == 0 then return function() return nil end end
+    positions[i] = 1
   end
-  control[#control] = 0
-  return function(state, control)
-    for i=#control, 1, -1 do
-      control[i] = control[i] + 1
-      if control[i] > #state[i] then
-        control[i] = 1
-      else
+  positions[count] = 0
+  local index = 0
+  local done = count == 0
+  return function()
+    if done then return nil end
+    for i = count, 1, -1 do
+      positions[i] = positions[i] + 1
+      if positions[i] <= #lists[i] then
         local result = {}
-        for i=1, #state do
-          local list = state[i]
-          local index = control[i]
-          result[i] = list[index]
+        for j = 1, count do
+          result[j] = lists[j][positions[j]]
         end
-        return control, unpack(result)
+        index = index + 1
+        return index, unpack(result, 1, count)
       end
+      positions[i] = 1
     end
-  end, state, control
+    done = true
+    return nil
+  end
 end
 
 --- Maps a function over a sequence and flattens the results.
@@ -975,7 +1005,7 @@ function flatmap(lambda, sequence)
     while true do
       if current_inner then
         local ctrl, value = current_inner(nil, inner_control)
-        if ctrl then
+        if ctrl ~= nil then
           inner_control = ctrl
           return ctrl, value
         end
@@ -985,7 +1015,7 @@ function flatmap(lambda, sequence)
 
       local outer_value
       outer_control, outer_value = sequence(nil, outer_control)
-      if not outer_control then
+      if outer_control == nil then
         return nil
       end
 
@@ -1058,7 +1088,7 @@ function distinct(sequence, key_func)
   local result = List{}
 
   for i, v in sequence do
-    local key = key_func(v) or v
+    local key = table_key(key_func(v))
     if not seen[key] then
       seen[key] = true
       result:insert(v)
@@ -1093,7 +1123,7 @@ function enumerate(sequence, start)
   local index = start - 1
   return function(state, control)
     local ctrl, value = sequence(state, control)
-    if ctrl then
+    if ctrl ~= nil then
       index = index + 1
       return ctrl, index, value
     end
@@ -1108,20 +1138,13 @@ end
 -- @param key_func Optional function to compute cache key from arguments
 -- @return Memoized function
 -- @usage
--- local fib = memoize(function(n)
+-- local fib
+-- fib = memoize(function(n)
 --   if n <= 1 then return n end
 --   return fib(n-1) + fib(n-2)
 -- end)
 function memoize(func, key_func)
-  -- Stand-ins for the two values that cannot be table keys.
-  local NIL, NAN = {}, {}
   local RESULT = {}
-
-  local function as_key(value)
-    if value == nil then return NIL end
-    if value ~= value then return NAN end
-    return value
-  end
 
   -- A tree with one level per argument, so that arguments are compared as
   -- table keys are, and calls with different counts stay apart.
@@ -1136,7 +1159,7 @@ function memoize(func, key_func)
     end
     local node = root
     for i = 1, keys.n do
-      local key = as_key(keys[i])
+      local key = table_key(keys[i])
       local child = node[key]
       if child == nil then
         child = {}
@@ -1216,8 +1239,8 @@ function partial(func, ...)
 end
 
 --- Composes functions right-to-left.
--- compose(f, g)(x) equals f(g(x)). The rightmost function may accept
--- multiple arguments; all others receive a single value.
+-- compose(f, g)(x) equals f(g(x)). Each function receives every value the
+-- previous one returned. With no functions, returns its arguments.
 -- @param ... Functions to compose
 -- @return A new function representing the composition
 -- @usage
@@ -1225,6 +1248,7 @@ end
 -- double_then_inc(3)  -- returns 7 (inc(double(3)))
 function compose(...)
   local fns = compat.pack(...)
+  if fns.n == 0 then return noop end
   return function(...)
     local result = compat.pack(fns[fns.n](...))
     for i = fns.n - 1, 1, -1 do
@@ -1235,8 +1259,8 @@ function compose(...)
 end
 
 --- Composes functions left-to-right.
--- pipe(f, g)(x) equals g(f(x)). The first function may accept
--- multiple arguments; all others receive a single value.
+-- pipe(f, g)(x) equals g(f(x)). Each function receives every value the
+-- previous one returned. With no functions, returns its arguments.
 -- @param ... Functions to compose
 -- @return A new function representing the pipeline
 -- @usage
@@ -1244,6 +1268,7 @@ end
 -- double_then_inc(3)  -- returns 7 (inc(double(3)))
 function pipe(...)
   local fns = compat.pack(...)
+  if fns.n == 0 then return noop end
   return function(...)
     local result = compat.pack(fns[1](...))
     for i = 2, fns.n do
@@ -1556,6 +1581,7 @@ function interleave(...)
   end
 
   local num_seqs = #sequences
+  if num_seqs == 0 then return function() return nil end end
   local index = 0
   local elem_idx = 1
   local seq_idx = 0
@@ -1578,7 +1604,7 @@ function interleave(...)
 end
 
 --- Transposes a sequence of tuples into separate lists.
--- Inverse of zip: unzip(zip(a, b)) returns a, b.
+-- Inverse of zip_packed: unzip(zip_packed(a, b)) returns a, b.
 -- @param sequence Iterator yielding tables (tuples)
 -- @return Multiple Lists, one per position in the tuples
 function unzip(sequence)
@@ -1770,9 +1796,9 @@ function split_when(sequence, pred)
 
   local result = List{}
   local current = List{}
-  local prev_match = pred(elements[1])
+  local prev_match = not not pred(elements[1])
   for i = 1, #elements do
-    local match = pred(elements[i])
+    local match = not not pred(elements[i])
     if match ~= prev_match then
       result:insert(current)
       current = List{}
@@ -1802,8 +1828,9 @@ function unique_justseen(sequence, key_func)
   local result = List{}
   local prev_key = nil
   for i = 1, #elements do
-    local k = key_func and key_func(elements[i]) or elements[i]
-    if k ~= prev_key then
+    local k = elements[i]
+    if key_func then k = key_func(k) end
+    if i == 1 or not compat.equals(k, prev_key) then
       result:insert(elements[i])
       prev_key = k
     end
@@ -1817,6 +1844,9 @@ end
 -- @param n Step size
 -- @return Iterator yielding (index, value) pairs
 function take_nth(sequence, n)
+  if n < 1 then
+    error('take_nth: n must be at least 1', 2)
+  end
   local elements = List{}
   for _, v in sequence do
     elements:insert(v)
@@ -1875,6 +1905,7 @@ function zip_with(f, ...)
   end
 
   local result = List{}
+  if #sequences == 0 then return result end
   for i = 1, min_len do
     local args = {}
     for j = 1, #sequences do
@@ -1992,7 +2023,7 @@ end
 -- @param key_fn function(value) -> key
 -- @return A List of Lists
 -- @usage
--- chunk_by({1,1,2,2,2,3,1}, identity)
+-- chunk_by(List{1,1,2,2,2,3,1}, noop)
 -- -- returns List{List{1,1}, List{2,2,2}, List{3}, List{1}}
 function chunk_by(sequence, key_fn)
   local result = List{}
@@ -2000,7 +2031,7 @@ function chunk_by(sequence, key_fn)
   local last_key = nil
   for _, v in sequence do
     local key = key_fn(v)
-    if current == nil or key ~= last_key then
+    if current == nil or not compat.equals(key, last_key) then
       current = List{}
       result:insert(current)
       last_key = key
@@ -2044,7 +2075,7 @@ end
 -- Lazy: produces values incrementally without materializing input.
 -- @param sequence Input sequence
 -- @return Iterator yielding (control, running_min)
--- @usage running_min({3, 1, 4, 1, 5})  -- yields 3, 1, 1, 1, 1
+-- @usage running_min(List{3, 1, 4, 1, 5})  -- yields 3, 1, 1, 1, 1
 function running_min(sequence)
   local best = nil
   return function(state, control)
@@ -2060,7 +2091,7 @@ end
 -- Lazy.
 -- @param sequence Input sequence
 -- @return Iterator yielding (control, running_max)
--- @usage running_max({3, 1, 4, 1, 5})  -- yields 3, 3, 4, 4, 5
+-- @usage running_max(List{3, 1, 4, 1, 5})  -- yields 3, 3, 4, 4, 5
 function running_max(sequence)
   local best = nil
   return function(state, control)
@@ -2077,7 +2108,7 @@ end
 -- non-running version is `sum(sequence)`.
 -- @param sequence Input sequence
 -- @return Iterator yielding (control, running_sum)
--- @usage running_sum({1, 2, 3, 4})  -- yields 1, 3, 6, 10
+-- @usage running_sum(List{1, 2, 3, 4})  -- yields 1, 3, 6, 10
 function running_sum(sequence)
   local total = 0
   return function(state, control)
@@ -2095,7 +2126,7 @@ end
 -- Welford's algorithm if you need it.
 -- @param sequence Input sequence
 -- @return Iterator yielding (control, running_average)
--- @usage running_average({2, 4, 6})  -- yields 2, 3, 4
+-- @usage running_average(List{2, 4, 6})  -- yields 2, 3, 4
 function running_average(sequence)
   local total = 0
   local count = 0
@@ -2139,7 +2170,7 @@ end
 function tap(func, sequence)
   return function(state, control)
     local ctrl, value = sequence(state, control)
-    if ctrl then
+    if ctrl ~= nil then
       func(value)
       return ctrl, value
     end

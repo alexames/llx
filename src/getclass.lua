@@ -1,9 +1,17 @@
 -- Copyright 2024 Alexander Ames <Alexander.Ames@gmail.com>
 
+local compat = require 'llx.compat'
 local environment = require 'llx.environment'
 local types = require 'llx.types'
 
 local _ENV, _M = environment.create_module_environment()
+
+-- The metatable of a value, or nil where it has none or a
+-- `__metatable` field hides it behind something other than a table.
+local function visible_metatable(value)
+  local metatable = getmetatable(value)
+  return type(metatable) == 'table' and metatable or nil
+end
 
 function getclass(value)
   local type = type(value)
@@ -16,14 +24,39 @@ function getclass(value)
   elseif type == 'string' then
     return types.String
   elseif type == 'table' then
-    return getmetatable(value) or types.Table
+    return visible_metatable(value) or types.Table
   elseif type == 'function' then
     return types.Function
   elseif type == 'thread' then
     return types.Thread
   elseif type == 'userdata' then
-    return getmetatable(value) or types.Userdata
+    return visible_metatable(value) or types.Userdata
   end
+end
+
+local function collect_class_keys(class, keys)
+  keys[#keys + 1] = class.__name or class
+  local superclasses = class.__superclasses
+  if type(superclasses) == 'table' then
+    for _, superclass in ipairs(superclasses) do
+      collect_class_keys(superclass, keys)
+    end
+  end
+  return keys
+end
+
+--- Lists the names a value's type can be declared by, narrowest
+-- first: its class and every ancestor, with Integer or Float ahead of
+-- Number for a number. A class with no __name is listed as itself.
+-- @param value The value whose type to name
+-- @return A list of names (or unnamed classes)
+function class_keys(value)
+  local keys = {}
+  local number_type = compat.math_type(value)
+  if number_type then
+    keys[1] = number_type == 'integer' and 'Integer' or 'Float'
+  end
+  return collect_class_keys(getclass(value), keys)
 end
 
 --- Returns true when value is a class object produced by llx.class

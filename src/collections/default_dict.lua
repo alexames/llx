@@ -101,28 +101,23 @@ DefaultDict = class 'DefaultDict' {
   __eq = function(self, other)
     if self._data == nil or other._data == nil then return false end
     for k, v in compat.pairs(self._data) do
-      if other._data[k] ~= v then return false end
+      if not compat.equals(other._data[k], v) then return false end
     end
     for k, v in compat.pairs(other._data) do
-      if self._data[k] ~= v then return false end
+      if self._data[k] == nil then return false end
     end
     return true
   end,
 
   __hash = function(self, result)
     local hash = require 'llx.hash'
-    local keys = {}
-    for k in compat.pairs(self._data) do
-      keys[#keys + 1] = k
+    -- Entries come in no particular order, so combine their hashes with a
+    -- sum.
+    local sum = 0
+    for k, v in compat.pairs(self._data) do
+      sum = (sum + hash.hash_value(v, hash.hash(k))) % 0x100000000
     end
-    table.sort(keys, function(a, b)
-      return hash.hash(a) < hash.hash(b)
-    end)
-    for _, k in ipairs(keys) do
-      result = hash.hash_value(k, result)
-      result = hash.hash_value(self._data[k], result)
-    end
-    return result
+    return hash.hash_integer(sum, result)
   end,
 
   __tostring = function(self)

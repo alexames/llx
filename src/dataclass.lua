@@ -27,10 +27,12 @@ local compat = require 'llx.compat'
 local class_module = require 'llx.class'
 local environment = require 'llx.environment'
 local exceptions = require 'llx.exceptions'
+local isinstance_module = require 'llx.isinstance'
 
 local _ENV, _M = environment.create_module_environment()
 
 local class = class_module.class
+local isinstance = isinstance_module.isinstance
 
 --- Creates a new dataclass.
 -- @param name The class name (string)
@@ -47,13 +49,13 @@ function dataclass(name, fields, opts)
   opts = opts or {}
   local immutable = opts.immutable == true
 
-  local n_fields = #fields
+  local n_fields = compat.len(fields)
   local field_names = {}
   local field_index = {}
   local field_types = {}
   local field_defaults = {}
   local has_defaults = {}
-  for i, f in ipairs(fields) do
+  for i, f in compat.ipairs(fields) do
     if type(f) ~= 'table' or type(f.name) ~= 'string' then
       error('dataclass: each field must be {name = string, ...}', 2)
     end
@@ -71,7 +73,8 @@ function dataclass(name, fields, opts)
 
   -- Decide whether a single-table argument is keyword-form (i.e.
   -- has any string key matching a declared field) versus a value
-  -- that happens to be a table being passed positionally.
+  -- that happens to be a table being passed positionally. An object,
+  -- such as another dataclass instance, is always a value.
   -- An empty table says nothing either way: it is keyword-form when
   -- every field has a default, so that `Config{}` takes them all.
   local all_defaults = true
@@ -79,9 +82,9 @@ function dataclass(name, fields, opts)
     if not has_defaults[fname] then all_defaults = false end
   end
   local function looks_like_kwargs(t)
-    if type(t) ~= 'table' then return false end
-    if getmetatable(t) == nil and next(t) == nil then return all_defaults end
-    for k in compat.pairs(t) do
+    if type(t) ~= 'table' or getmetatable(t) ~= nil then return false end
+    if next(t) == nil then return all_defaults end
+    for k in next, t do
       if type(k) == 'string' and field_index[k] ~= nil then
         return true
       end
@@ -133,7 +136,23 @@ function dataclass(name, fields, opts)
       return build_values(...)
     end,
 
-    __init = function(self) end,
+    -- Checked here rather than in __new, which also receives the
+    -- arguments a subclass takes for an __init of its own.
+    __init = function(self, ...)
+      local n = select('#', ...)
+      if n == 1 and looks_like_kwargs((...)) then
+        for k in next, (...) do
+          if field_index[k] == nil then
+            error(compat.format(
+              '%s: unknown field "%s"', name, tostring(k)), 3)
+          end
+        end
+      elseif n > n_fields then
+        error(compat.format(
+          '%s expects at most %d argument%s, got %d',
+          name, n_fields, n_fields == 1 and '' or 's', n), 3)
+      end
+    end,
 
     __index = function(self, k)
       if immutable and field_index[k] then
@@ -155,13 +174,24 @@ function dataclass(name, fields, opts)
     end or nil,
 
     __eq = function(self, other)
+      -- Lua 5.3+ also calls this when only one operand is a cls.
+      if not (isinstance(self, cls) and isinstance(other, cls)) then
+        return false
+      end
       for i = 1, n_fields do
-        if self[field_names[i]] ~= other[field_names[i]] then
+        if not compat.equals(self[field_names[i]],
+                             other[field_names[i]]) then
           return false
         end
       end
       return true
     end,
+
+    -- The fields, where a frozen instance's raw contents are internal.
+    __pairs = immutable and function(self)
+      local values = self._values
+      return function(_, k) return next(values, k) end, nil, nil
+    end or nil,
 
     __hash = function(self, result)
       local hash = require 'llx.hash'
@@ -215,7 +245,7 @@ function dataclass(name, fields, opts)
           kwargs[k] = v
         end
       end
-      return cls(kwargs)
+      return getmetatable(self)(kwargs)
     end,
   }
 

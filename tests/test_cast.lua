@@ -200,6 +200,19 @@ describe('llx module exports', function()
   end)
 end)
 
+describe('casting a value with a protected metatable', function()
+  it('should fail with a TypeError naming Table', function()
+    for _, shown in ipairs{'locked', true, 1} do
+      local locked = setmetatable({}, {__metatable = shown})
+      local ok, err = pcall(cast, locked, types.Integer)
+      expect(ok).to.be_false()
+      expect(isinstance(err, TypeError)).to.be_true()
+      expect(err.what).to.be_equal_to('Integer expected, got Table')
+      expect(try_cast(locked, types.Integer):is_err()).to.be_true()
+    end
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

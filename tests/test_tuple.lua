@@ -321,6 +321,45 @@ describe('Tuple', function()
   end)
 end)
 
+
+describe('Tuple and other types', function()
+  local equals = compat.equals
+
+  it('equals a sequence with the same elements', function()
+    for _, other in ipairs{{1, 2}, llx.List{1, 2}, llx.Table{1, 2}} do
+      expect(equals(Tuple{1, 2}, other)).to.be_true()
+      expect(equals(other, Tuple{1, 2})).to.be_true()
+      expect(hash.hash(other)).to.be_equal_to(hash.hash(Tuple{1, 2}))
+    end
+    expect(equals(Tuple{}, {})).to.be_true()
+    expect(equals(Tuple{1}, {2})).to.be_false()
+  end)
+
+  it('does not equal a table that is not a sequence', function()
+    local Empty = llx.class 'Empty' {}
+    expect(equals(Tuple{}, {foo = 1})).to.be_false()
+    expect(equals(Tuple{1}, {1, foo = 1})).to.be_false()
+    expect(equals(Tuple{}, Empty())).to.be_false()
+    expect(equals(Tuple{}, llx.enum 'Color' {'Red'}.Red)).to.be_false()
+    expect(equals({foo = 1}, Tuple{})).to.be_false()
+  end)
+
+  it('finds an equal subclass instance in a HashTable', function()
+    local Sub = llx.class 'Sub' : extends(Tuple) {}
+    local t = llx.HashTable()
+    t[Tuple{1}] = 'value'
+    expect(Sub{1} == Tuple{1}).to.be_true()
+    expect(t[Sub{1}]).to.be_equal_to('value')
+  end)
+
+  it('presents its elements to pairs', function()
+    local seen = {}
+    for k, v in compat.pairs(Tuple{'a', 'b'}) do seen[k] = v end
+    expect(llx.Table.deep_equal(seen, {'a', 'b'})).to.be_true()
+    expect(llx.repr(Tuple{1, 2})).to.be_equal_to('{1,2}')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

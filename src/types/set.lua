@@ -3,6 +3,7 @@
 local compat = require 'llx.compat'
 local class = require 'llx.class' . class
 local environment = require 'llx.environment'
+local is_callable = require 'llx.core' . is_callable
 local List = require 'llx.types.list' . List
 local Table = require 'llx.types.table' . Table
 
@@ -12,6 +13,12 @@ Set = class 'Set' {
   __init = function(self, values)
     local _values = {}
     rawset(self, '_values', _values)
+    if is_callable(values) then
+      for _, key in values do
+        _values[key] = true
+      end
+      return
+    end
     for i=1, values and compat.len(values) or 0 do
       local key = values[i]
       _values[key] = true
@@ -242,6 +249,13 @@ Set = class 'Set' {
     end
     table.sort(values)
     return "Set{" .. table.concat(values, ', ') .. "}"
+  end,
+
+  -- Iterates the elements in no particular order, each as both the control
+  -- and the value, so that List(set), Seq(set) and `for element in set` work.
+  __call = function(self, state, control)
+    local element = next(rawget(self, '_values'), control)
+    return element, element
   end,
 
   __pairs = function(self)

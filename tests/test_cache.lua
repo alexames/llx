@@ -263,6 +263,25 @@ describe('cached arguments and results', function()
   end)
 end)
 
+
+describe('cached methods', function()
+  it('accept an object that refers to itself', function()
+    local calls = 0
+    local Node = class 'Node' {
+      __init = function(self) self.root = self end,
+      [decorated('f', cache)] = function(self, x)
+        calls = calls + 1
+        return x
+      end,
+    }
+    local node = Node()
+    expect(node:f(1)).to.be_equal_to(1)
+    expect(node:f(1)).to.be_equal_to(1)
+    expect(node:f(2)).to.be_equal_to(2)
+    expect(calls).to.be_equal_to(2)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

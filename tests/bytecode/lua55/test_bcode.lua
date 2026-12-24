@@ -117,6 +117,49 @@ describe('bytecode reader (lua55)', function()
   end)
 end)
 
+describe('reading sources and foreign chunks', function()
+  it('compiles a source shorter than the signature', function()
+    local filename = os.tmpname()
+    for _, source in ipairs({'', 'x=1'}) do
+      local file = assert(io.open(filename, 'wb'))
+      file:write(source)
+      file:close()
+      local ok, proto = pcall(bcode.read_file, filename)
+      expect(ok).to.be_true()
+      expect(#proto.code).to.be_greater_than(0)
+    end
+    os.remove(filename)
+  end)
+
+  it('names the version of a chunk it cannot read', function()
+    local bytes = string.dump(function() end)
+    local ok, err = pcall(bcode.read_bytes,
+      bytes:sub(1, 4) .. '\x54' .. bytes:sub(6))
+    expect(ok).to.be_false()
+    expect(err).to.contain('not a Lua 5.5 chunk')
+  end)
+
+  it('gives a nested function its source', function()
+    local chunk = assert(load(
+      'return function() return function() end end', '=name'))
+    local proto = bcode.read_bytes(string.dump(chunk))
+    expect(proto.source).to.be_equal_to('=name')
+    expect(proto.p[1].source).to.be_equal_to('=name')
+    expect(proto.p[1].p[1].source).to.be_equal_to('=name')
+    proto = bcode.read_bytes(string.dump(chunk, true))
+    expect(proto.p[1].source).to.be_nil()
+  end)
+
+  it('decodes the method name of OP_SELF as a constant', function()
+    local proto = bcode.read_bytes(string.dump(function(a) a:method() end))
+    local text = {}
+    for i, instruction in ipairs(proto.code) do
+      text[i] = tostring(instruction)
+    end
+    expect(table.concat(text, '\n')).to.match_pattern('OP_SELF.-C=method')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

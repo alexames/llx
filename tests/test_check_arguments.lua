@@ -437,6 +437,74 @@ describe('check_arguments', function()
   end)
 end)
 
+describe('check_arguments in functions with more than parameters', function()
+  it('should check the parameters of a variadic function', function()
+    local function f(a, ...)
+      check_arguments{a = Integer}
+      return select('#', ...)
+    end
+    expect(f(1, 2, nil)).to.be_equal_to(2)
+    expect(pcall(f, 'x', 2)).to.be_false()
+  end)
+
+  it('should ignore other locals and temporaries', function()
+    local function in_loop(a)
+      local before = 'local'
+      for i = 1, 1 do
+        check_arguments{a = Integer}
+      end
+      return before
+    end
+    expect(in_loop(1)).to.be_equal_to('local')
+    expect(pcall(in_loop, 'x')).to.be_false()
+
+    local function as_argument(a)
+      return select('#', a, check_arguments{a = Integer})
+    end
+    expect(as_argument(1)).to.be_equal_to(1)
+    expect(pcall(as_argument, 'x')).to.be_false()
+  end)
+end)
+
+describe('type names given as strings', function()
+  local function check(value, name)
+    return pcall(check_arguments_module.check_returns, {name}, {value})
+  end
+
+  it('should accept an instance of a subclass', function()
+    local Base = llx.class 'Base' {}
+    local Derived = llx.class 'Derived' : extends(Base) {}
+    expect(check(Derived(), 'Base')).to.be_true()
+    expect(check(Derived(), 'Derived')).to.be_true()
+    expect(check(Base(), 'Derived')).to.be_false()
+  end)
+
+  it('should accept Integer, Float and Number for numbers', function()
+    expect(check(1, 'Integer')).to.be_true()
+    expect(check(1, 'Number')).to.be_true()
+    expect(check(1, 'Float')).to.be_false()
+    expect(check(1.5, 'Float')).to.be_true()
+    expect(check(1.5, 'Integer')).to.be_false()
+  end)
+
+  it('should not take a protected metatable for a String', function()
+    for _, shown in ipairs{'locked', true, 1} do
+      local locked = setmetatable({}, {__metatable = shown})
+      expect(check(locked, 'String')).to.be_false()
+      expect(check(locked, 'Table')).to.be_true()
+    end
+  end)
+end)
+
+describe('check_arguments in a tail call', function()
+  it('does not raise', function()
+    local check_arguments =
+        require 'llx.check_arguments' . check_arguments
+    local function f(a) return check_arguments{a = llx.Number} end
+    expect(pcall(f, 1)).to.be_true()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -105,17 +105,78 @@ local hash_functions = {
   ['function']=hash_error,
   ['userdata']=hash_error,
   ['thread']=hash_error,
+  ['cdata']=hash_error,
 }
+
+-- Raised out of a walk that meets a table inside itself.
+local CYCLE = {}
+
+-- How many tables deep a value holding a cycle is hashed.
+local CYCLIC_DEPTH = 2
+
+-- The running walk, nil when there is none: `inside` holds the tables it
+-- is inside, `depth` how many they are, and `limit` how many it may
+-- enter, nil for any number. A __hash may yield, so each coroutine has
+-- its own.
+local get_walk, set_walk = compat.coroutine_variable()
+
+-- Hashes a table's contents, as part of a walk.
+local function hash_contents(walk, hash_function, value, hash)
+  local inside = walk.inside
+  if walk.limit then
+    if walk.depth >= walk.limit then return hash end
+  elseif inside[value] then
+    error(CYCLE, 0)
+  end
+  inside[value] = true
+  walk.depth = walk.depth + 1
+  hash = hash_function(value, hash)
+  walk.depth = walk.depth - 1
+  inside[value] = nil
+  return hash
+end
+
+local function start_walk(limit, hash_function, value, hash)
+  local walk = {inside = {}, depth = 0, limit = limit}
+  set_walk(walk)
+  local ok, result = pcall(hash_contents, walk, hash_function, value, hash)
+  set_walk(nil)
+  return ok, result
+end
+
+-- Hashes a table that may hold a cycle. Tables that are equal once their
+-- cycles are followed can close them at different places, so a value
+-- with a cycle anywhere is hashed to a fixed depth, which cannot tell
+-- them apart.
+local function hash_from(hash_function, value, hash)
+  local ok, result = start_walk(nil, hash_function, value, hash)
+  if not ok and rawequal(result, CYCLE) then
+    ok, result = start_walk(CYCLIC_DEPTH, hash_function, value, hash)
+  end
+  if not ok then error(result, 0) end
+  return result
+end
 
 function hash_value(value, hash)
   local value_type = type(value)
-  local type_name = getmetafield(value, '__name') or value_type
+  if value_type == 'cdata' then
+    -- LuaJIT's 64-bit integers equal the numbers of the same value.
+    value = tonumber(value) or value
+    value_type = type(value)
+  end
   local hash_function = getmetafield(value, '__hash')
+  local type_name = value_type
   if type(hash_function) ~= 'function' then
     hash_function = hash_functions[value_type]
+    -- A type with its own __hash decides what sets its values apart:
+    -- those of a subclass can equal those of its base.
+    type_name = getmetafield(value, '__name') or value_type
   end
   hash = hash_string(type_name, hash)
-  return hash_function(value, hash)
+  if value_type ~= 'table' then return hash_function(value, hash) end
+  local walk = get_walk()
+  if walk then return hash_contents(walk, hash_function, value, hash) end
+  return hash_from(hash_function, value, hash)
 end
 
 function hash(value)

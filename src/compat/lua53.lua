@@ -19,6 +19,7 @@ end
 M.integer_bits = 64
 M.has_integer_subtype = true
 M.math_type = math.type
+M.format = string.format
 
 function M.equals(a, b) return a == b end
 

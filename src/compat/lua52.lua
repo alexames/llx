@@ -27,13 +27,22 @@ local function require_debug(func, debug_name, function_name)
 end
 
 M.pack = table.pack
-M.format = string.format
 -- nil where the host left them out, as a sandbox does.
 M.load = portable.optional_global(function() return load end)
 M.loadfile = portable.optional_global(function() return loadfile end)
 M.pairs = pairs
 M.package_searchers = package.searchers
 M.order_metamethods_mix_types = true
+
+--- Formats a string as string.format does, except that a `%s` keeps
+-- what follows a '\0', which 5.2's drops from a short string.
+-- @param format A string.format format string.
+-- @param ... The values to format.
+-- @return The formatted string.
+function M.format(format, ...)
+  return portable.format_zeros(format, table.pack(...))
+      or string.format(format, ...)
+end
 
 --- A no-op: `local _ENV = env` installs an environment lexically.
 -- @param env Unused.

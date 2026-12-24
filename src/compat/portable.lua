@@ -94,6 +94,20 @@ function M.record_class_metatables(proxy, instance_metatable,
   own_metatables[proxy] = proxy_metatable
 end
 
+local running = M.optional_global(function() return coroutine.running end)
+    or function() end
+
+--- A variable with a value of its own in each coroutine, nil at first.
+-- @return A function that returns the running coroutine's value, and one
+--   that sets it.
+function M.coroutine_variable()
+  local values = setmetatable({}, {__mode = 'k'})
+  -- Stands for the main thread, which Lua 5.1 does not name.
+  local main = {}
+  return function() return values[running() or main] end,
+    function(value) values[running() or main] = value end
+end
+
 --- The metatable of a value, read past a `__metatable` field where the
 -- host has debug.getmetatable.
 --
@@ -108,6 +122,12 @@ M.raw_getmetatable = debug_getmetatable or function(value)
   if rawequal(shown, value) then return own_metatables[value] or shown end
   return shown_metatables[shown] or shown
 end
+
+--- Whether a __call metamethod may itself be a table with a __call, as
+-- Lua 5.4+ allows.
+M.call_metamethods_chain = pcall(setmetatable({}, {
+  __call = setmetatable({}, {__call = function() end}),
+}))
 
 -- Builds a bitwise operator that works four bits at a time from a
 -- 16 x 16 table of nibble results, so a 32-bit operation takes eight
@@ -314,6 +334,29 @@ end
 -- @return An iterator function, the list, and 0.
 function M.ipairs(list)
   return index_next, list, 0
+end
+
+--- Formats values of which one holds a '\0', for a string.format whose
+-- `%s` cuts a short string there, as Lua 5.1's and 5.2's does.
+-- @param format A string.format format string.
+-- @param values The values to format, with their count in field `n`.
+-- @return The formatted string, or nil when no value holds a '\0'.
+function M.format_zeros(format, values)
+  local has_zero = false
+  for i = 1, values.n do
+    if type(values[i]) == 'string' and values[i]:find('\0', 1, true) then
+      has_zero = true
+    end
+  end
+  if not has_zero then return nil end
+  local index = 0
+  return (format:gsub('%%[^%a%%]*[%a%%]', function(directive)
+    if directive == '%%' then return '%' end
+    index = index + 1
+    if index > values.n then return string.format(directive) end
+    if directive == '%s' then return tostring(values[index]) end
+    return string.format(directive, values[index])
+  end))
 end
 
 --- The subtype of a number, as math.type reports it on Lua 5.3+.

@@ -44,7 +44,10 @@ local function format_primitive(v)
   local t = type(v)
   if t == 'nil' then return 'nil' end
   if t == 'boolean' then return tostring(v) end
-  if t == 'string' then return compat.format('%q', v) end
+  if t == 'string' then
+    -- %q writes a newline as a backslash and a line break.
+    return (compat.format('%q', v):gsub('\\\n', '\\n'))
+  end
   if t == 'number' then
     if v ~= v then return 'nan' end
     if v == math.huge then return 'math.huge' end
@@ -64,6 +67,7 @@ end
 local TYPE_ORDER = {
   ['boolean'] = 1, ['number'] = 2, ['string'] = 3,
   ['function'] = 4, ['userdata'] = 5, ['thread'] = 6, ['table'] = 7,
+  ['cdata'] = 8,
 }
 local function key_less(a, b)
   local ta, tb = type(a), type(b)
@@ -95,8 +99,9 @@ end
 --   for this value if it stays inline. Used to decide multi-line
 --   breaks, which is more accurate than checking just the value's
 --   own length because a key prefix on the parent line counts
---   against the value's budget.
--- @return formatted string
+--   against the value's budget. nil asks for the inline form only.
+-- @return formatted string, or nil when `available` is nil and the value
+--   has no form on a single line
 local function format_impl(value, opts, depth, visited, indent_str, available)
   local t = type(value)
   if t ~= 'table' then
@@ -150,19 +155,30 @@ local function format_impl(value, opts, depth, visited, indent_str, available)
 
   local child_indent = indent_str .. opts.indent
 
-  -- Pass 1: try fully inline. Render each child with unlimited
-  -- width so we can check the assembled length.
+  -- Pass 1: try fully inline. Render each child inline too, so
+  -- we can check the assembled length. A child that cannot be on one
+  -- line ends the pass, here and in every table around this one.
   local inline_parts = {}
   for i, e in ipairs(entries) do
     local prefix = key_prefix(e)
     local rendered =
-      format_impl(e.value, opts, depth + 1, visited, child_indent, math.huge)
-    inline_parts[i] = prefix .. rendered
+      format_impl(e.value, opts, depth + 1, visited, child_indent, nil)
+    local part = rendered and prefix .. rendered
+    if not part or part:find('\n', 1, true) then
+      inline_parts = nil
+      break
+    end
+    inline_parts[i] = part
   end
-  local inline = '{' .. table.concat(inline_parts, ', ') .. '}'
-  if #inline <= available and not inline:find('\n', 1, true) then
+  if inline_parts then
+    local inline = '{' .. table.concat(inline_parts, ', ') .. '}'
+    if available == nil or #inline <= available then
+      visited[value] = nil
+      return inline
+    end
+  elseif available == nil then
     visited[value] = nil
-    return inline
+    return nil
   end
 
   -- Pass 2: multi-line. Re-render each child with the correct

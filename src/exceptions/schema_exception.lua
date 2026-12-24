@@ -9,7 +9,12 @@ local _ENV, _M = environment.create_module_environment()
 
 SchemaException = class 'SchemaException' : extends(Exception) {
   __init = function(self, path, failure_reason, level)
-    local path_str = #path > 0 and ('`'..table.concat(path, '.')..'`') or 'root'
+    local names = {}
+    for i = 1, #path do
+      names[i] = tostring(path[i])
+    end
+    local path_str = #names > 0
+        and ('`' .. table.concat(names, '.') .. '`') or 'root'
     local what = compat.format('error at %s: %s',
                                path_str, failure_reason)
     Exception.__init(self, what, (level or 1) + 1)

@@ -347,6 +347,164 @@ describe('property inheritance', function()
   end)
 end)
 
+
+describe('properties of several bases', function()
+  local function make_property(name)
+    return {
+      get = function(self) return rawget(self, '_' .. name) or name end,
+      set = function(self, v) rawset(self, '_' .. name, v) end,
+    }
+  end
+
+  local A = class 'A' {
+    [decorated('p', property)] = make_property('p'),
+    shared = 'A',
+  }
+  local B = class 'B' {
+    [decorated('q', property)] = make_property('q'),
+    [decorated('shared', property)] = make_property('shared'),
+  }
+
+  it('are all readable and writable', function()
+    local C = class 'C' : extends(A, B) {}
+    for _, D in ipairs{C, class 'Leaf' : extends(C) {}} do
+      local d = D()
+      expect(d.p .. d.q).to.be_equal_to('pq')
+      d.p, d.q = 1, 2
+      expect(rawget(d, 'q')).to.be_nil()
+      expect(rawget(d, '_p')).to.be_equal_to(1)
+      expect(rawget(d, '_q')).to.be_equal_to(2)
+      expect(d.q).to.be_equal_to(2)
+    end
+  end)
+
+  it('are found in base order', function()
+    local C = class 'C' : extends(A, B) {}
+    local WithOwn = class 'WithOwn' : extends(A, B) {
+      [decorated('own', property)] = make_property('own'),
+    }
+    expect(C().shared).to.be_equal_to('A')
+    expect(WithOwn().shared).to.be_equal_to('A')
+  end)
+
+  it('are written past a custom __newindex of an earlier base', function()
+    local written = {}
+    local Custom = class 'Custom' {
+      __newindex = function(self, k, v) written[k] = v end,
+    }
+    local d = (class 'D' : extends(Custom, B) {})()
+    d.q, d.other = 1, 2
+    expect(d._q).to.be_equal_to(1)
+    expect(written.q).to.be_nil()
+    expect(written.other).to.be_equal_to(2)
+  end)
+end)
+
+describe('a plain field over an inherited property', function()
+  it('wins whether or not the class declares properties', function()
+    local Base = class 'Base' {
+      [decorated('w', property)] = {get = function() return 'base' end},
+    }
+    local Plain = class 'Plain' : extends(Base) { w = 'derived' }
+    local Mixed = class 'Mixed' : extends(Base) {
+      w = 'derived',
+      [decorated('h', property)] = {get = function() return 'h' end},
+    }
+    local Leaf = class 'Leaf' : extends(Mixed) {
+      [decorated('i', property)] = {get = function() return 'i' end},
+    }
+    expect(Plain().w).to.be_equal_to('derived')
+    expect(Mixed().w).to.be_equal_to('derived')
+    expect(Mixed().h).to.be_equal_to('h')
+    expect(Leaf().w).to.be_equal_to('derived')
+  end)
+end)
+
+describe('a property hidden by a subclass field', function()
+  local class = require 'llx.class' . class
+  local decorated = require 'llx.decorator' . decorated
+  local property = require 'llx.property' . property
+
+  local function base()
+    return class 'A' {
+      [decorated('y', property)] = {get = function() return 'A' end},
+    }
+  end
+
+  it('is written as a field', function()
+    local Own = class 'Own' : extends(base()) {
+      y = 5,
+      [decorated('z', property)] = {get = function() return 'z' end},
+    }
+    local Plain = class 'Plain' : extends(base()) {y = 5}
+    local First = class 'First' {y = 5}
+    local Second = class 'Second' : extends(First, base()) {}
+    for _, Class in ipairs{Own, Plain, Second} do
+      local object = Class()
+      expect(object.y).to.be_equal_to(5)
+      object.y = 7
+      expect(object.y).to.be_equal_to(7)
+    end
+  end)
+
+  it('still writes through a custom __newindex', function()
+    local written = {}
+    local Base = class 'Base' {
+      __newindex = function(t, k, v) written[k] = v end,
+    }
+    local Derived = class 'Derived' : extends(Base) {
+      count = 0,
+      [decorated('z', property)] = {get = function() return 'z' end},
+    }
+    Derived().count = 3
+    expect(written.count).to.be_equal_to(3)
+  end)
+
+  it('leaves a base its own setter', function()
+    local function with_y(prefix)
+      return class(prefix) {
+        [decorated('y', property)] = {
+          get = function(self) return prefix .. self._y end,
+          set = function(self, v) self._y = v end,
+        },
+      }
+    end
+    local A, B = with_y('A'), with_y('B')
+    local S = class 'S' : extends(A) {
+      [decorated('y', property)] = {
+        get = function(self) return 'S' .. self._y end,
+        set = function(self, v) A.__newindex(self, 'y', v * 2) end,
+      },
+    }
+    local s = S()
+    s.y = 4
+    expect(s.y).to.be_equal_to('S8')
+
+    local D = class 'D' : extends(A, B) {}
+    local d = D()
+    local seen
+    rawset(d, '_y', 0)
+    local C = class 'C' {
+      [decorated('y', property)] = {set = function(_, v) seen = v end},
+    }
+    local E = class 'E' : extends(A, C) {}
+    C.__newindex(E(), 'y', 3)
+    expect(seen).to.be_equal_to(3)
+    d.y = 1
+    expect(d.y).to.be_equal_to('A1')
+  end)
+
+  it('is not hidden by the class field every class has', function()
+    local K = class 'K' {
+      [decorated('class', property)] = {get = function() return 'K3' end},
+    }
+    local L = class 'L' : extends(K) {
+      [decorated('z', property)] = {get = function() return 'z' end},
+    }
+    expect(L().class).to.be_equal_to('K3')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

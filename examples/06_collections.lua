@@ -2,6 +2,7 @@
 -- New collection types: Deque, Counter, OrderedDict, DefaultDict, Heap.
 
 local llx = require 'llx'
+local compat = require 'llx.compat'
 
 -- Deque: O(1) push/pop on both ends.
 local Deque = llx.Deque
@@ -31,7 +32,8 @@ local OrderedDict = llx.OrderedDict
 local od = OrderedDict{{'first', 1}, {'second', 2}, {'third', 3}}
 od:delete('second')
 od:set('fourth', 4)
-for k, v in pairs(od) do
+-- compat.pairs iterates it on Lua 5.1 and LuaJIT too, where pairs cannot.
+for k, v in compat.pairs(od) do
   print(k, v)                  --> first 1, third 3, fourth 4
 end
 

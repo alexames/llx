@@ -124,6 +124,37 @@ describe('falsey', function()
   end)
 end)
 
+
+describe('truthy of a collection', function()
+  local truthy = truthy_module.truthy
+
+  it('should return false for an empty one', function()
+    for _, empty in ipairs{
+      llx.HashTable(), llx.Set{}, llx.Tuple{}, llx.List{}, llx.Deque{},
+      llx.OrderedDict(), llx.Counter{},
+    } do
+      expect(truthy(empty)).to.be_false()
+    end
+  end)
+
+  it('should return true for a non-empty one', function()
+    local filled = llx.HashTable()
+    filled.x = false
+    for _, value in ipairs{
+      filled, llx.Set{1}, llx.Tuple{false}, llx.List{1}, llx.Deque{1},
+      llx.proxy.Proxy(5),
+    } do
+      expect(truthy(value)).to.be_true()
+    end
+  end)
+
+  it('should compare a 64-bit integer to 0', function()
+    local compat = require 'llx.compat'
+    expect(truthy(compat.load('return 1LL')())).to.be_true()
+    expect(truthy(compat.load('return 0LL')())).to.be_false()
+  end, not require 'llx.compat' .luajit)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

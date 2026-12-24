@@ -25,6 +25,7 @@ local isinstance = isinstance_module.isinstance
 local enter_type_var_scope = matchers.enter_type_var_scope
 local exit_type_var_scope = matchers.exit_type_var_scope
 local is_any_params = matchers.is_any_params
+local is_concatenate = matchers.is_concatenate
 local is_param_spec = matchers.is_param_spec
 local is_rest = matchers.is_rest
 local is_type_var_tuple = matchers.is_type_var_tuple
@@ -134,6 +135,13 @@ local function check_signature_fields(name, args)
         .. 'type-level composition is not enforced at call time', 2))
   end
 
+  -- A Concatenate is a ParamSpec with a typed prefix.
+  if is_concatenate(param_list) or is_concatenate(return_list) then
+    error(ValueException(
+        name .. ': Concatenate is a type-level, Callable-only marker; '
+        .. 'type-level composition is not enforced at call time', 2))
+  end
+
   -- AnyParams/ParamSpec in return list are never allowed.
   if is_any_params(return_list) then
     error(ValueException(
@@ -169,6 +177,12 @@ local function check_signature_fields(name, args)
       if is_param_spec(entry) then
         error(ValueException(
             name .. ': ParamSpec is a type-level, Callable-only '
+            .. 'marker; type-level composition is not enforced at '
+            .. 'call time', 2))
+      end
+      if is_concatenate(entry) then
+        error(ValueException(
+            name .. ': Concatenate is a type-level, Callable-only '
             .. 'marker; type-level composition is not enforced at '
             .. 'call time', 2))
       end

@@ -25,8 +25,9 @@ function Number:__validate(schema, path, level, check_field)
           path, failure_reason, level + 1)
     end
   end
+  -- Each bound is stated as what must hold, so that a NaN fails it.
   if schema.minimum then
-    if self < schema.minimum then
+    if not (self >= schema.minimum) then
       local failure_reason = compat.format(
           'expected minimum value (inclusive) of %s, got %s', schema.minimum,
           self)
@@ -35,7 +36,7 @@ function Number:__validate(schema, path, level, check_field)
     end
   end
   if schema.exclusive_minimum then
-    if self <= schema.exclusive_minimum then
+    if not (self > schema.exclusive_minimum) then
       local failure_reason = compat.format(
           'expected minimum value (exclusive) of %s, got %s',
           schema.exclusive_minimum, self)
@@ -44,7 +45,7 @@ function Number:__validate(schema, path, level, check_field)
     end
   end
   if schema.maximum then
-    if self > schema.maximum then
+    if not (self <= schema.maximum) then
       local failure_reason = compat.format(
           'expected maximum value (inclusive) '
           .. 'of %s, got %s',
@@ -54,7 +55,7 @@ function Number:__validate(schema, path, level, check_field)
     end
   end
   if schema.exclusive_maximum then
-    if self >= schema.exclusive_maximum then
+    if not (self < schema.exclusive_maximum) then
       local failure_reason = compat.format(
           'expected maximum value (exclusive) of %s, got %s',
           schema.exclusive_maximum, self)

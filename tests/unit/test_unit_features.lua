@@ -502,7 +502,7 @@ end)
 
 -- Runs suites registered by `define` on their own, apart from the suites
 -- under test, and answers what happened to each test.
-local function run_apart(define)
+local function run_apart(define, before_hooks, after_hooks)
   local before = #test_api.test_suites
   define()
   local suites = {}
@@ -522,7 +522,7 @@ local function run_apart(define)
     class_conclusion = llx.noop, test_begin = llx.noop,
     test_end = record('ran'), test_skip = record('skipped'),
     test_todo = record('todo'),
-  })
+  }, before_hooks, after_hooks)
   return table.concat(outcomes, ', '), failures, count
 end
 
@@ -619,6 +619,315 @@ describe('small unit fixes', function()
     expect((run_apart(function()
       describe('each', function() it.each({{false}})('is %s', llx.noop) end)
     end))).to.be_equal_to('is false ran')
+  end)
+end)
+
+describe('hooks around nested blocks', function()
+  it('run for a block that holds only blocks', function()
+    local log = {}
+    local function note(name)
+      return function() table.insert(log, name) end
+    end
+    run_apart(function()
+      describe('outer', function()
+        before_all(note('+outer'))
+        after_all(note('-outer'))
+        describe('middle', function()
+          before_all(note('+middle'))
+          after_all(note('-middle'))
+          describe('inner', function()
+            before_all(note('+inner'))
+            after_all(note('-inner'))
+            it('a', note('a'))
+          end)
+          describe('sibling', function() it('b', note('b')) end)
+        end)
+      end)
+    end)
+    expect(table.concat(log, ' ')).to.be_equal_to(
+      '+outer +middle +inner a b -inner -middle -outer')
+  end)
+
+  it('fail the tests under a block whose before_all raises', function()
+    local inner_ran = false
+    local outcomes, failures = run_apart(function()
+      describe('outer', function()
+        describe('middle', function()
+          before_all(function() error('boom') end)
+          it('a', llx.noop)
+          describe('inner', function()
+            before_all(function() inner_ran = true end)
+            it('b', llx.noop)
+          end)
+        end)
+        describe('other', function() it('c', llx.noop) end)
+      end)
+    end)
+    expect(outcomes).to.be_equal_to('a failed, b failed, c ran')
+    expect(failures).to.be_equal_to(2)
+    expect(inner_ran).to.be_false()
+  end)
+
+  it('all run when a block has several of a kind', function()
+    local log = {}
+    local function note(name)
+      return function() table.insert(log, name) end
+    end
+    run_apart(function()
+      describe('suite', function()
+        before_all(note('ba1'))
+        before_all(note('ba2'))
+        before_each(note('be1'))
+        before_each(note('be2'))
+        after_each(note('ae1'))
+        after_each(note('ae2'))
+        after_all(note('aa1'))
+        after_all(note('aa2'))
+        it('a', note('a'))
+      end)
+    end)
+    expect(table.concat(log, ' '))
+      .to.be_equal_to('ba1 ba2 be1 be2 a ae1 ae2 aa1 aa2')
+  end)
+
+  it('restore spies when before_each raises', function()
+    local obj = {method = function() return 'original' end}
+    run_apart(function()
+      describe('suite', function()
+        before_each(function()
+          unit.spy_on(obj, 'method'):mock_return_value('fake')
+          error('boom')
+        end)
+        it('a', llx.noop)
+      end)
+    end)
+    expect(obj.method()).to.be_equal_to('original')
+  end)
+end)
+
+describe('global hooks', function()
+  it('fail every test when one before the suites raises', function()
+    local after = 0
+    local outcomes, failures = run_apart(function()
+      describe('suite', function()
+        it('a', llx.noop)
+        it.skip('b', llx.noop)
+      end)
+    end, {function() error('boom') end}, {function() after = after + 1 end})
+    expect(outcomes).to.be_equal_to('a failed, b skipped')
+    expect(failures).to.be_equal_to(1)
+    expect(after).to.be_equal_to(1)
+  end)
+
+  it('report an error in one after the suites', function()
+    local outcomes, failures, count = run_apart(function()
+      describe('suite', function() it('a', llx.noop) end)
+    end, {}, {function() error('boom') end})
+    expect(outcomes).to.be_equal_to('a ran, global_after_all failed')
+    expect(failures).to.be_equal_to(1)
+    expect(count).to.be_equal_to(2)
+  end)
+
+  -- The hooks are registered for good, so a fresh copy of the framework's
+  -- registry takes them.
+  for _, entry_point in ipairs({'run_tests', 'run_unit_tests'}) do
+    it('run once each from ' .. entry_point, function()
+      local names = {'llx.unit', 'llx.unit.test_api', 'llx.unit.runner'}
+      local loaded = {}
+      for _, name in ipairs(names) do
+        loaded[name], package.loaded[name] = package.loaded[name], nil
+      end
+      local ok, fresh = pcall(require, 'llx.unit')
+      for _, name in ipairs(names) do package.loaded[name] = loaded[name] end
+      if not ok then error(fresh, 0) end
+      local log = {}
+      local function note(name)
+        return function() table.insert(log, name) end
+      end
+      fresh.global_before_all(note('+global'))
+      fresh.global_after_all(note('-global'))
+      fresh.describe('one', function() fresh.it('a', note('a')) end)
+      fresh.describe('two', function() fresh.it('b', note('b')) end)
+      fresh[entry_point](nil, {
+        prelude = llx.noop, finale = llx.noop, class_preamble = llx.noop,
+        class_conclusion = llx.noop, test_begin = llx.noop,
+        test_end = llx.noop,
+      })
+      expect(table.concat(log, ' ')).to.be_equal_to('+global a b -global')
+    end)
+  end
+end)
+
+describe('matcher edge cases', function()
+  local function fails(assertion)
+    local ok, err = pcall(assertion)
+    return not ok and test_api.is_assertion_failure(err)
+  end
+
+  it('match_table accepts a table that appears twice', function()
+    local shared = {1}
+    expect({x = shared, y = shared}).to.match_table({x = {1}, y = {1}})
+    expect({x = {1}, y = {1}}).to.match_table({x = shared, y = shared})
+    expect({x = shared, y = shared}).to_not.match_table({x = {1}, y = {2}})
+  end)
+
+  it('match_table accepts tables that contain themselves', function()
+    local a, b = {}, {}
+    a.self, b.self = a, b
+    expect(a).to.match_table(b)
+  end)
+
+  it('match_table fails against a value that is not a table', function()
+    expect(fails(function() expect({1}).to.match_table(nil) end))
+      .to.be_true()
+    expect({1}).to_not.match_table('x')
+  end)
+
+  it('be_empty looks at what a collection holds', function()
+    for _, name in ipairs({
+        'List', 'Set', 'Tuple', 'Deque', 'Counter', 'OrderedDict', 'Heap',
+        'HashTable'}) do
+      expect(llx[name]({})).to.be_empty()
+    end
+    expect(llx.DefaultDict(llx.noop)).to.be_empty()
+    expect(llx.StringView('')).to.be_empty()
+    expect(llx.Set{1}).to_not.be_empty()
+    expect(llx.Heap{1}).to_not.be_empty()
+    expect(llx.Tuple{1}).to_not.be_empty()
+    expect(llx.StringView('a')).to_not.be_empty()
+    expect(llx.List{false}).to_not.be_empty()
+    expect({a = 1}).to_not.be_empty()
+    local hash_table = llx.HashTable()
+    hash_table[llx.Tuple{1}] = 'one'
+    expect(hash_table).to_not.be_empty()
+  end)
+
+  it('respond_to rejects a table that cannot be called', function()
+    expect({field = {}}).to_not.respond_to('field')
+    expect({field = llx.StringView('a')}).to_not.respond_to('field')
+    expect({field = unit.Mock()}).to.respond_to('field')
+  end)
+
+  it('have_keys takes keys of any type', function()
+    expect({[true] = 1}).to.have_keys(true)
+    expect(fails(function() expect({}).to.have_keys(true) end)).to.be_true()
+  end)
+
+  it('yield_values counts a nil', function()
+    local function yields_nil_first()
+      coroutine.yield(nil)
+      coroutine.yield(2)
+    end
+    expect(yields_nil_first).to.yield_values({nil, 2})
+    expect(yields_nil_first).to_not.yield_values({2})
+  end)
+
+  it('expect_extend takes a matcher that needs its arguments', function()
+    unit.expect_extend('be_a_multiple_of', function(n)
+      return function(actual)
+        return {
+          pass = actual % n == 0,
+          actual = tostring(actual),
+          positive_message = 'be a multiple of',
+          negative_message = 'not be a multiple of',
+          expected = tostring(n),
+        }
+      end
+    end)
+    expect(10).to.be_a_multiple_of(5)
+    expect(10).to_not.be_a_multiple_of(3)
+  end)
+
+  it('names the field a failing matcher left out', function()
+    local ok, err = pcall(function()
+      expect(1).to.match(function() return {pass = false, actual = '1'} end)
+    end)
+    expect(ok).to.be_false()
+    expect(err).to.contain('missing required field: positive_message')
+  end)
+end)
+
+describe('hooks of nested blocks', function()
+  it('run around their tests, whatever the order of declaration', function()
+    local log = {}
+    local function note(name)
+      return function() table.insert(log, name) end
+    end
+    run_apart(function()
+      describe('outer', function()
+        before_each(note('+outer'))
+        describe('inner', function()
+          before_each(note('+inner'))
+          after_each(note('-inner'))
+          it('a', note('a'))
+        end)
+        it('b', note('b'))
+        after_each(note('-outer'))
+        before_each(note('+late'))
+      end)
+    end)
+    expect(table.concat(log, ' ')).to.be_equal_to(
+      '+outer +late b -outer +outer +late +inner a -inner -outer')
+  end)
+
+  it('fail the test when they raise', function()
+    for _, hook in ipairs({before_each, after_each}) do
+      local outcomes, failures = run_apart(function()
+        describe('outer', function()
+          it('a', llx.noop)
+          describe('inner', function()
+            hook(function() error('boom') end)
+            it('b', llx.noop)
+          end)
+        end)
+      end)
+      expect(outcomes).to.be_equal_to('a ran, b failed')
+      expect(failures).to.be_equal_to(1)
+    end
+  end)
+
+  it('all clean up, even when one of them raises', function()
+    local log = {}
+    local function note(name)
+      return function()
+        table.insert(log, name)
+        if name == 'inner1' then error('boom') end
+      end
+    end
+    local outcomes = run_apart(function()
+      describe('outer', function()
+        after_each(note('outer'))
+        describe('inner', function()
+          after_each(note('inner1'))
+          after_each(note('inner2'))
+          it('t', llx.noop)
+        end)
+      end)
+    end)
+    expect(outcomes).to.be_equal_to('t failed')
+    expect(table.concat(log, ' ')).to.be_equal_to('inner1 inner2 outer')
+  end)
+
+  it('share self with the test', function()
+    local seen
+    run_apart(function()
+      describe('outer', function()
+        before_each(function(self) self.a = 1 end)
+        describe('inner', function()
+          before_each(function(self) self.b = 2 end)
+          it('t', function(self) seen = self.a + self.b end)
+        end)
+      end)
+    end)
+    expect(seen).to.be_equal_to(3)
+  end)
+
+  it('report a raising global hook when no test runs', function()
+    local outcomes, failures = run_apart(function()
+      describe('suite', function() it.skip('a', llx.noop) end)
+    end, {function() error('boom') end})
+    expect(outcomes).to.be_equal_to('a skipped, global_before_all failed')
+    expect(failures).to.be_equal_to(1)
   end)
 end)
 

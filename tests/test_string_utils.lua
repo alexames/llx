@@ -419,6 +419,53 @@ describe('string edge cases', function()
   end)
 end)
 
+describe('strings with embedded zeros', function()
+  it('split on a plain delimiter', function()
+    expect(('a\0b'):split('\0')).to.be_equal_to(llx.List{'a', 'b'})
+    expect(('a.\0b.c'):split('.\0')).to.be_equal_to(llx.List{'a', 'b.c'})
+    expect(('a\0.b'):split('\0.')).to.be_equal_to(llx.List{'a', 'b'})
+  end)
+
+  it('replace plain text', function()
+    expect(('a\0b'):replace('\0', '-')).to.be_equal_to('a-b')
+    expect(('a.\0b.c'):replace('.\0', '-')).to.be_equal_to('a-b.c')
+  end)
+
+  it('escape to a pattern that matches them', function()
+    expect(('a\0b'):find(('\0b'):escape_pattern())).to.be_equal_to(2)
+  end)
+end)
+
+describe('trim and rtrim', function()
+  it('keep interior whitespace and handle blank strings', function()
+    expect((' \t a  b \n'):trim()).to.be_equal_to('a  b')
+    expect((' a  b \n'):rtrim()).to.be_equal_to(' a  b')
+    expect(('  \n'):trim()).to.be_equal_to('')
+    expect(('  \n'):rtrim()).to.be_equal_to('')
+    expect((''):trim()).to.be_equal_to('')
+    expect((' a\0b '):trim()).to.be_equal_to('a\0b')
+  end)
+
+  it('take linear time on a long run of whitespace', function()
+    local text = 'x' .. (' '):rep(20000) .. 'x'
+    local start = os.clock()
+    expect(#text:trim()).to.be_equal_to(20002)
+    expect(#text:rtrim()).to.be_equal_to(20002)
+    expect(os.clock() - start < 1).to.be_true()
+  end)
+end)
+
+describe('multiplying a string by an object', function()
+  it('uses the __mul of the object', function()
+    local object = setmetatable({}, {
+      __mul = function(a, b) return a .. ' times object' end,
+    })
+    expect('ab' * object).to.be_equal_to('ab times object')
+    expect('2' * object).to.be_equal_to('2 times object')
+    expect('ab' * 2).to.be_equal_to('abab')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

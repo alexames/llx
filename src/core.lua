@@ -37,7 +37,17 @@ function is_callable(v)
   if type(v) == 'function' then return true end
   if type(v) ~= 'table' and type(v) ~= 'userdata' then return false end
   local metafield = getmetafield(v, '__call')
-  return type(metafield) == 'function'
+  if type(metafield) == 'function' then return true end
+  if metafield == nil or not compat.call_metamethods_chain then
+    return false
+  end
+  -- Lua 5.5 follows at most 15 of them.
+  for _ = 1, 14 do
+    metafield = getmetafield(metafield, '__call')
+    if type(metafield) == 'function' then return true end
+    if metafield == nil then return false end
+  end
+  return false
 end
 
 --- Prints a formatted string.
@@ -283,14 +293,25 @@ function cond(pairs)
 end
 
 --- Materializes any iterator into a List.
--- @param iterator An iterator function
+-- @param iterator An iterator function that yields either a value alone,
+--   as ivalues does, or a control value and then the value
 -- @return A List of all yielded values
 function collect(iterator)
   local List = require('llx.types.list').List
   local result = List{}
-  for _, v in iterator do
-    result:insert(v)
+  local control = nil
+  -- Takes what one step yielded; false once the iterator is done.
+  local function take(...)
+    control = ...
+    if control == nil then return false end
+    if select('#', ...) == 1 then
+      result:insert(control)
+    else
+      result:insert((select(2, ...)))
+    end
+    return true
   end
+  while take(iterator(nil, control)) do end
   return result
 end
 

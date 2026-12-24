@@ -1160,6 +1160,32 @@ describe('calling Integer and Float', function()
   end, not require 'llx.compat'.has_integer_subtype)
 end)
 
+describe('repr of a type', function()
+  it('is its name', function()
+    local repr = llx.repr
+    if type(repr) == 'table' then repr = repr.repr end
+    expect(repr(Function)).to.be_equal_to('Function')
+    expect(repr(Thread)).to.be_equal_to('Thread')
+    expect(repr(Userdata)).to.be_equal_to('Userdata')
+  end)
+end)
+
+describe('Number bounds', function()
+  it('reject NaN', function()
+    for _, bound in ipairs{
+      'minimum', 'maximum', 'exclusive_minimum', 'exclusive_maximum'
+    } do
+      expect((Number.__validate(0/0, {[bound] = 1}, {}, 1))).to.be_false()
+    end
+    expect((Number.__validate(1, {minimum = 1, maximum = 1}, {}, 1)))
+      .to.be_true()
+    expect((Number.__validate(1, {exclusive_minimum = 1}, {}, 1)))
+      .to.be_false()
+    expect((Number.__validate(1, {exclusive_maximum = 1}, {}, 1)))
+      .to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

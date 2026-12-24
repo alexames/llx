@@ -18,6 +18,8 @@ function metatable:__tostring()
   return 'Thread'
 end
 
+function metatable:__repr() return 'Thread' end
+
 setmetatable(Thread, metatable)
 
 return _M

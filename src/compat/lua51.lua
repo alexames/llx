@@ -208,7 +208,8 @@ function M.format(format, ...)
       values[i] = tostring(values[i])
     end
   end
-  return string.format(format, unpack(values, 1, values.n))
+  return portable.format_zeros(format, values)
+      or string.format(format, unpack(values, 1, values.n))
 end
 
 --- The list of package searchers require consults, in order.

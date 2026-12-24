@@ -194,6 +194,50 @@ describe('Counter', function()
   end)
 end)
 
+describe('Counter sources', function()
+  it('reads a map that has a key 1 as a map', function()
+    local c = Counter{[1] = 2, a = 3}
+    expect(c:get(1)).to.be_equal_to(2)
+    expect(c:get('a')).to.be_equal_to(3)
+  end)
+
+  it('counts the elements of other collections', function()
+    expect(Counter(llx.Deque{'a', 'a'}):get('a')).to.be_equal_to(2)
+    expect(Counter(llx.Seq{'a', 'a'}):get('a')).to.be_equal_to(2)
+    expect(Counter(llx.List{'a', 'a'}):get('a')).to.be_equal_to(2)
+  end)
+
+  it('copies another Counter', function()
+    local original = Counter{a = 2}
+    local copy = Counter(original)
+    copy:increment('a')
+    expect(original:get('a')).to.be_equal_to(2)
+    expect(copy:get('a')).to.be_equal_to(3)
+  end)
+
+  it('has no most common items below one', function()
+    expect(#Counter{'a'}:most_common(-1)).to.be_equal_to(0)
+  end)
+
+  it('hashes equal counters alike whatever the insertion order', function()
+    for _ = 1, 20 do
+      local a, b = llx.List{1}, llx.List{1}
+      local c = Counter():set(a, 1):set(b, 2)
+      local d = Counter():set(b, 2):set(a, 1)
+      expect(c == d).to.be_true()
+      expect(hash(c)).to.be_equal_to(hash(d))
+    end
+  end)
+end)
+
+describe('Counter of a packed list', function()
+  it('does not count the n field', function()
+    local c = Counter(compat.pack('a', 'b', 'a'))
+    expect(c:get('a')).to.be_equal_to(2)
+    expect(c:total()).to.be_equal_to(3)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

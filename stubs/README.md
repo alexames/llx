@@ -26,9 +26,10 @@ language server.
   `>>` for List).
 - `llx/tuple.lua` — Tuple (immutable, lexicographic).
 - `llx/string_view.lua` — StringView with forwarded string methods.
-- `llx/exceptions.lua` — full hierarchy: Exception, ExceptionGroup,
-  IndexError, InvalidArgumentException, InvalidArgumentTypeException,
-  NotImplementedException, RuntimeError, SchemaException and its
+- `llx/exceptions.lua` — full hierarchy: Exception, AttributeError,
+  ExceptionGroup, IndexError, InvalidArgumentException,
+  InvalidArgumentTypeException, NotImplementedException,
+  OverloadResolutionException, RuntimeError, SchemaException and its
   three subclasses, TypeError, ValueException.
 
 ### Class-system caveat
@@ -85,12 +86,10 @@ Add to your workspace `.vscode/settings.json`:
 }
 ```
 
-### Via luarocks install (future)
+### Via luarocks install
 
-When llx is installed via `luarocks install llx`, the stubs ship
-with the rock, but luals does not currently auto-discover them.
-Until it does, point at the stubs/ directory in your local checkout
-or in `~/.luarocks/share/lua/5.4/llx/stubs` (if present).
+The rock does not include the stubs, and luals would not discover them
+there. Point at the stubs/ directory in a checkout of the repository.
 
 ## Verifying
 

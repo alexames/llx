@@ -15,19 +15,19 @@ describe('repr', function()
 
   describe('number values', function()
     it('should represent positive integers', function()
-      expect(repr(42)).to.be_equal_to(42)
+      expect(repr(42)).to.be_equal_to('42')
     end)
 
     it('should represent zero', function()
-      expect(repr(0)).to.be_equal_to(0)
+      expect(repr(0)).to.be_equal_to('0')
     end)
 
     it('should represent negative numbers', function()
-      expect(repr(-7)).to.be_equal_to(-7)
+      expect(repr(-7)).to.be_equal_to('-7')
     end)
 
     it('should represent floating point numbers', function()
-      expect(repr(3.14)).to.be_equal_to(3.14)
+      expect(repr(3.14)).to.be_equal_to('3.14')
     end)
   end)
 
@@ -127,6 +127,93 @@ describe('repr of awkward tables', function()
   it('repeats a table that is shared but not cyclic', function()
     local shared = {1}
     expect(repr({shared, shared})).to.be_equal_to('{{1},{1}}')
+  end)
+end)
+
+describe('repr of numbers', function()
+  local compat = require 'llx.compat'
+
+  local function read_back(value)
+    return compat.load('return ' .. repr(value), 'repr', 't', {})()
+  end
+
+  it('should leave ordinary numbers as they are', function()
+    expect(repr(0.1)).to.be_equal_to('0.1')
+    expect(repr({0.1, 2.5, 1e100}))
+        .to.be_equal_to('{0.1,2.5,1e+100}')
+  end)
+
+  it('should read back as the same number', function()
+    for _, value in ipairs{0.1 + 0.2, 1 / 3, 2^53 - 1, 2^53, -2^60 - 2^10,
+                           math.huge, -math.huge} do
+      expect(read_back(value)).to.be_equal_to(value)
+      expect(compat.math_type(read_back(value)))
+          .to.be_equal_to(compat.math_type(value))
+    end
+    local nan = read_back(0 / 0)
+    expect(nan ~= nan).to.be_true()
+  end)
+end)
+
+describe('repr of deep tables', function()
+  local function nest(depth, innermost)
+    local t = innermost
+    for _ = 1, depth do t = {t} end
+    return t
+  end
+
+  it('should represent a table nested 250 deep', function()
+    expect(repr(nest(250, {})))
+        .to.be_equal_to(('{'):rep(251) .. ('}'):rep(251))
+  end)
+
+  it('should forget its tables when a __repr raises', function()
+    local failing = true
+    local t = nest(3, setmetatable({}, {__repr = function()
+      if failing then error('no repr') end
+      return 'ok'
+    end}))
+    expect(pcall(repr, t)).to.be_false()
+    failing = false
+    expect(repr(t)).to.be_equal_to('{{{ok}}}')
+  end)
+end)
+
+describe('repr in coroutines', function()
+  local can_yield = require 'llx.compat'.lua_version ~= '5.1'
+      or require 'llx.compat'.luajit
+
+  local shared = {1}
+  local function value()
+    local yielding = setmetatable({}, {__repr = function()
+      coroutine.yield()
+      return 'Y'
+    end})
+    return {yielding, shared}
+  end
+
+  it('keeps the walks of two coroutines apart', function()
+    local results = {}
+    local threads = {}
+    for i = 1, 2 do
+      threads[i] = coroutine.create(function()
+        results[i] = repr(value())
+      end)
+    end
+    for _ = 1, 2 do
+      for i = 1, 2 do
+        local ok, err = coroutine.resume(threads[i])
+        expect(ok or err).to.be_true()
+      end
+    end
+    expect(results[1] ~= nil and results[1] == results[2]).to.be_true()
+  end, not can_yield)
+
+  it('is unharmed by an abandoned one', function()
+    local abandoned = value()
+    coroutine.resume(coroutine.create(function() repr(abandoned) end))
+    setmetatable(abandoned[1], nil)
+    expect(repr(abandoned)).to.be_equal_to('{{},{1}}')
   end)
 end)
 

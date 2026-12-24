@@ -316,6 +316,13 @@ describe('ListTest', function()
   end)
 end)
 
+describe('List:contains', function()
+  it('compares by the rules of Lua 5.3 everywhere', function()
+    expect(List{List{1}}:contains({1})).to.be_true()
+    expect(List{List{1}}:contains({2})).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

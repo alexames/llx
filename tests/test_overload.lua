@@ -436,6 +436,19 @@ describe('Overload', function()
   end)
 end)
 
+describe('Overload methods declared by class name', function()
+  it('should dispatch on an instance of a subclass', function()
+    local Point = class 'Point' {
+      move = Overload{
+        Signature{params = {'Point', Integer}, returns = {Integer}}
+            .. function(self, x) return x end,
+      },
+    }
+    local Point3 = class 'Point3' : extends(Point) {}
+    expect(Point3():move(4)).to.be_equal_to(4)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

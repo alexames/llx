@@ -174,6 +174,20 @@ describe('Deque', function()
   end)
 end)
 
+describe('Deque sources and elements', function()
+  it('copies the elements of other collections', function()
+    expect(Deque(Deque{1, 2})).to.be_equal_to(Deque{1, 2})
+    expect(Deque(llx.Seq{1, 2})).to.be_equal_to(Deque{1, 2})
+    expect(Deque(llx.List{1, 2})).to.be_equal_to(Deque{1, 2})
+    expect(Deque(llx.Set{3})).to.be_equal_to(Deque{3})
+  end)
+
+  it('compares elements by the rules of Lua 5.3 everywhere', function()
+    expect(Deque{llx.List{1}} == Deque{{1}}).to.be_true()
+    expect(Deque{llx.List{1}}:contains({1})).to.be_true()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

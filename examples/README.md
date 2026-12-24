@@ -6,7 +6,8 @@ top-to-bottom and copied into your own code.
 
 ## Running
 
-After installing llx with `luarocks make --local`, run any example
+After installing llx with
+`luarocks make --local llx-scm-1.rockspec`, run any example
 directly:
 
 ```sh

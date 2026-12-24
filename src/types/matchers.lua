@@ -408,6 +408,13 @@ local reject_marker_entries
 -- matcher_kind (exported below) is the public way to read the kind.
 local matcher_kind_mark = {}
 
+-- Marker key identifying Lazy matchers. A module-local table key
+-- cannot be forged (or observed) outside this module, so nothing else
+-- can accidentally look like a Lazy. The key doubles as the force
+-- handle: it maps to the matcher's resolve function, which is how
+-- chain flattening below and resolve_lazy reach into a Lazy.
+local lazy_mark = {}
+
 -- Returns the container kind of a parameterized matcher built by
 -- this module ('ListOf', 'SetOf', 'Dict', 'Callable', or
 -- 'GenericAlias'), or nil for everything else. Tuples and unions are
@@ -520,11 +527,19 @@ local function union_type_check(type_list)
 
     __validate = function(self, schema, path, level, check_field)
       local type_schemas = schema.type_schemas
-      local getclass = require 'llx.getclass' . getclass
-      local cls = getclass(self)
-      local type_schema = type_schemas and type_schemas[cls.__name or cls]
-      if type_schema then
-        return check_field(type_schema, self, path, level + 1)
+      if not type_schemas then return true end
+      -- Every entry that names the value's type applies: an Integer is
+      -- held to both an Integer entry and a Number one.
+      local class_keys = require 'llx.getclass' . class_keys
+      for _, key in ipairs(class_keys(self)) do
+        local type_schema = type_schemas[key]
+        if type_schema then
+          local successful, exception =
+              check_field(type_schema, self, path, level + 1)
+          if not successful then
+            return successful, exception
+          end
+        end
       end
       return true
     end,
@@ -560,6 +575,7 @@ local function optional_type_check(type_or_list)
       and type_or_list.__isinstance == nil then
     reject_marker_entries(type_or_list, 'Optional')
     inner = type_or_list[1]
+    reject_markers(inner, 'Optional')
   end
   return union_type_check{Nil, inner}
 end
@@ -639,11 +655,14 @@ local function protocol_type_check(fields)
       ctx = ctx or make_repr_ctx()
       local names = {}
       for k in compat.pairs(self.fields) do names[#names + 1] = k end
-      table.sort(names)
+      table.sort(names, function(a, b)
+        return tostring(a) < tostring(b)
+      end)
+      local repr_module = require 'llx.repr'
       local parts = {}
       for _, k in ipairs(names) do
-        local key = k:match('^[%a_][%w_]*$') and k
-            or ('[' .. compat.format('%q', k) .. ']')
+        local key = repr_module.is_identifier(k) and k
+            or ('[' .. repr_module.repr(k) .. ']')
         parts[#parts + 1] = key .. ' = ' .. ctx.type(self.fields[k])
       end
       if self.exact then parts[#parts + 1] = '__exact = true' end
@@ -735,7 +754,7 @@ local function list_of_type_check(element_type)
       -- so each isinstance call is O(n) in the length of the list.
       if type(value) ~= 'table' then return false end
       local count = 0
-      for _, element in ipairs(value) do
+      for _, element in compat.ipairs(value) do
         count = count + 1
         if not isinstance(element, element_type) then
           return false
@@ -868,6 +887,27 @@ local function generic_alias_eq(lhs, rhs)
   return true
 end
 
+-- Cached upvalue for the deferred require of llx.hash (deferred to
+-- avoid load-time cycles; llx.hash pulls in the exception hierarchy).
+local hash_module = nil
+
+-- Hashes what generic_alias_eq compares. An argument is hashed by its
+-- name, since a matcher holds functions, which cannot be hashed; a
+-- Lazy adds nothing, since its name changes when it resolves.
+local function generic_alias_hash(self, running_hash)
+  hash_module = hash_module or require 'llx.hash'
+  local hash_value = hash_module.hash_value
+  running_hash = hash_value(type_name_of(self.origin), running_hash)
+  for _, arg in ipairs(self.type_args) do
+    if matcher_kind(arg) == 'GenericAlias' then
+      running_hash = generic_alias_hash(arg, running_hash)
+    elseif type(arg) == 'string' or rawget(arg, lazy_mark) == nil then
+      running_hash = hash_value(type_name_of(arg), running_hash)
+    end
+  end
+  return running_hash
+end
+
 local function generic_alias_type_check(origin, type_args)
   assert(type(origin) == 'table' and origin.__is_llx_class,
          'GenericAlias: origin must be an llx class, not '
@@ -932,6 +972,7 @@ local function generic_alias_type_check(origin, type_args)
     -- Pool[Integer] values compare equal and tooling can dedupe /
     -- key by ==.
     __eq = generic_alias_eq,
+    __hash = generic_alias_hash,
     __repr = function(self, ctx)
       ctx = ctx or make_repr_ctx()
       if #self.type_args == 1 then
@@ -1128,8 +1169,16 @@ end
 -- anchors the exception's traceback at the constructor's call site.
 -- (Declared, with reject_marker_entries, near the top of the module
 -- so the composite constructors can see them.)
+--
+-- A nil entry is a misspelled or not yet assigned type. It is rejected
+-- here too, where the mistake is, rather than at the first check.
 function reject_markers(entry, where, level)
   level = level or 3
+  if entry == nil then
+    exceptions_module = exceptions_module or require 'llx.exceptions'
+    error(exceptions_module.ValueException(
+      where .. ': expected a type, got nil', level))
+  end
   if is_rest(entry) then
     exceptions_module = exceptions_module or require 'llx.exceptions'
     error(exceptions_module.ValueException(
@@ -1149,6 +1198,13 @@ function reject_markers(entry, where, level)
       where .. ': ParamSpec replaces the whole parameter list '
       .. '(Callable(P, returns)); it is not valid as a type list '
       .. 'entry', level))
+  end
+  if is_concatenate(entry) then
+    exceptions_module = exceptions_module or require 'llx.exceptions'
+    error(exceptions_module.ValueException(
+      where .. ': Concatenate replaces the whole parameter list '
+      .. '(Callable(Concatenate(T, P), returns)); it is not valid as '
+      .. 'a type list entry', level))
   end
   if is_type_var_tuple(entry) then
     exceptions_module = exceptions_module or require 'llx.exceptions'
@@ -1171,8 +1227,15 @@ end
 -- every rejection site. The bumped level skips this extra frame so
 -- the traceback still starts at the constructor's call site.
 function reject_marker_entries(type_list, where)
-  for i = 1, #type_list do
+  local count = #type_list
+  for i = 1, count do
     reject_markers(type_list[i], where, 4)
+  end
+  -- # may stop at a nil entry; the types after it would be lost.
+  for key in compat.pairs(type_list) do
+    if type(key) == 'number' and key > count then
+      reject_markers(nil, where, 4)
+    end
   end
 end
 
@@ -1251,7 +1314,10 @@ local function callable_type_check(param_types, return_types, options)
   -- for it too, and at the value level it is treated as unchecked
   -- parameters (ParamSpec is a type-level-only construct in this
   -- first iteration; see the __isinstance note below).
-  local params_spec = is_param_spec(param_types)
+  -- A Concatenate is a ParamSpec with a typed prefix, and is treated
+  -- like one throughout.
+  local params_concat = is_concatenate(param_types)
+  local params_spec = params_concat or is_param_spec(param_types)
   if is_any_params(return_types) then
     exceptions_module = exceptions_module or require 'llx.exceptions'
     error(exceptions_module.ValueException(
@@ -1374,6 +1440,8 @@ local function callable_type_check(param_types, return_types, options)
   local param_list_name
   if params_any then
     param_list_name = '*'
+  elseif params_concat then
+    param_list_name = type_name_of(param_types)
   elseif params_spec then
     param_list_name = '**' .. type_name_of(param_types)
   else
@@ -1493,9 +1561,9 @@ local function callable_type_check(param_types, return_types, options)
     __tostring = function(self) return self.__name end,
     __repr = function(self, ctx)
       ctx = ctx or make_repr_ctx()
-      -- Fixed-arity signatures only for now; a VARARG / ParamSpec /
-      -- AnyParams parameter list raises in ctx.list rather than emit an
-      -- unparseable spelling.
+      -- Fixed-arity signatures and AnyParams only for now; a VARARG,
+      -- ParamSpec or Concatenate parameter list raises in ctx.list
+      -- rather than emit an unparseable spelling.
       local s = 'Callable(' .. ctx.list(self.params)
                              .. ', ' .. ctx.list(self.returns)
       if self.strict then s = s .. ', {strict = true}' end
@@ -2088,10 +2156,6 @@ local newtype_raw_key = {}
 -- the matcher's public field namespace.
 local newtype_mark = {}
 
--- Cached upvalue for the deferred require of llx.hash (deferred to
--- avoid load-time cycles; llx.hash pulls in the exception hierarchy).
-local hash_module = nil
-
 -- Fully unwraps a branded value: follows the chain of wrappers down
 -- to the first non-branded value. Non-branded values pass through
 -- unchanged, so this is safe to apply to both operands of a binary
@@ -2117,9 +2181,7 @@ local function newtype_eq(a, b)
   -- unbranded one, though: for primitive payloads Lua already
   -- never consults __eq across types, and for table payloads the
   -- wrapper refuses explicitly, keeping == uniform across payload
-  -- types and consistent with __hash (llx.hash mixes the outer
-  -- type name into a table's hash, so a wrapper and its raw table
-  -- payload can never hash equally).
+  -- types.
   local a_branded =
       type(a) == 'table' and rawget(a, newtype_raw_key) ~= nil
   local b_branded =
@@ -2127,7 +2189,7 @@ local function newtype_eq(a, b)
   if not (a_branded and b_branded) then
     return false
   end
-  return newtype_unwrap(a) == newtype_unwrap(b)
+  return compat.equals(newtype_unwrap(a), newtype_unwrap(b))
 end
 
 local function newtype_lt(a, b)
@@ -2204,11 +2266,8 @@ local function new_type_check(name, base_type)
     return rawget(self, newtype_raw_key)
   end
 
-  -- Note: the wrapper metatable deliberately carries no __name.
-  -- llx.hash.hash_value mixes the metatable __name into the hash
-  -- before consulting __hash, and __eq below is erased across brands
-  -- (UserId(1) == OrderId(1)), so a per-brand __name would break the
-  -- equal-values-hash-equally invariant.
+  -- Note: the wrapper metatable deliberately carries no __name:
+  -- brands are erased at runtime (UserId(1) == OrderId(1)).
   local wrapper_metatable
   wrapper_metatable = {
     __add = function(a, b)
@@ -2236,7 +2295,12 @@ local function new_type_check(name, base_type)
       return newtype_unwrap(a) .. newtype_unwrap(b)
     end,
     __len = function(a)
-      return #newtype_unwrap(a)
+      return compat.len(newtype_unwrap(a))
+    end,
+    __pairs = function(self)
+      local raw = newtype_unwrap(self)
+      -- A payload that is not a table has no fields to iterate.
+      return compat.pairs(type(raw) == 'table' and raw or {})
     end,
     __eq = newtype_eq,
     __lt = newtype_lt,
@@ -2424,13 +2488,6 @@ local function class_of_type_check(base_class)
   })
 end
 
--- Marker key identifying Lazy matchers. A module-local table key
--- cannot be forged (or observed) outside this module, so nothing else
--- can accidentally look like a Lazy. The key doubles as the force
--- handle: it maps to the matcher's resolve function, which is how
--- chain flattening below and resolve_lazy reach into a Lazy.
-local lazy_mark = {}
-
 -- Monotonic id so every unresolved Lazy gets a distinct placeholder
 -- name. A shared placeholder would make every container that embeds
 -- an unresolved Lazy of the same shape (e.g. two different recursive
@@ -2617,6 +2674,13 @@ local function infer_type_var_binding(value)
   end
   if number_type == 'float' then
     return Float
+  end
+  local value_type = type(value)
+  if value_type == 'table' or value_type == 'userdata' then
+    -- A `__metatable` that is not a table tells the value's type apart
+    -- from plain tables, which getclass does not.
+    local shown = getmetatable(value)
+    if shown and type(shown) ~= 'table' then return shown end
   end
   getclass_module = getclass_module or require 'llx.getclass'
   return getclass_module.getclass(value)
@@ -3254,7 +3318,14 @@ end
 make_repr_ctx = function(name_of)
   name_of = name_of or default_name_of
   local ctx = {name = name_of}
-  function ctx.type(x) return repr(x, name_of) end
+  local function refuse_generic()
+    error('matchers.repr: variadic / generic type entries are not yet '
+          .. 'serializable', 0)
+  end
+  function ctx.type(x)
+    if is_type_var(x) then refuse_generic() end
+    return repr(x, name_of)
+  end
   -- Comma-separated types "A, B, ..." (Iterator yields, Callable via ctx.list).
   -- Rejects variadic / generic markers rather than an unparseable spelling.
   function ctx.args(xs)
@@ -3267,16 +3338,21 @@ make_repr_ctx = function(name_of)
     for i = 1, #xs do
       local entry = xs[i]
       if entry == VARARG or is_rest(entry) or is_unpack(entry)
-          or is_type_var(entry) or is_param_spec(entry) then
-        error('matchers.repr: variadic / generic type entries are not yet '
-              .. 'serializable', 0)
+          or is_param_spec(entry) then
+        refuse_generic()
       end
-      parts[i] = repr(entry, name_of)
+      parts[i] = ctx.type(entry)
     end
     return table.concat(parts, ', ')
   end
   -- Bracketed type list "{A, B, ...}" (Callable params/returns, Union, Tuple).
-  function ctx.list(xs) return '{' .. ctx.args(xs) .. '}' end
+  -- AnyParams stands in place of a whole list, as do ParamSpec and
+  -- Concatenate, which are generic.
+  function ctx.list(xs)
+    if is_any_params(xs) then return 'AnyParams' end
+    if is_param_spec(xs) or is_concatenate(xs) then refuse_generic() end
+    return '{' .. ctx.args(xs) .. '}'
+  end
   return ctx
 end
 
@@ -3318,7 +3394,11 @@ local function parse(expr, env)
     TypeVarTuple = TypeVarTuple, Unpack = Unpack, Concatenate = Concatenate,
     AnyParams = AnyParams,
     String = String, Integer = Integer, Number = Number, Float = Float,
-    Boolean = Boolean, Nil = Nil,
+    Boolean = Boolean, Nil = Nil, Table = Table, Set = Set,
+    List = require('llx.types.list').List,
+    Function = require('llx.types.function').Function,
+    Thread = require('llx.types.thread').Thread,
+    Userdata = require('llx.types.userdata').Userdata,
   }
   if env then
     for k, v in compat.pairs(env) do base[k] = v end

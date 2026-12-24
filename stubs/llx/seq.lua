@@ -5,6 +5,7 @@
 -- ---------------------------------------------------------------------------
 
 ---@class llx.Seq
+---@operator call: any
 ---@overload fun(source: fun()|table): llx.Seq
 local Seq = {}
 

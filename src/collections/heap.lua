@@ -9,7 +9,9 @@
 
 local compat = require 'llx.compat'
 local class = require 'llx.class' . class
+local core = require 'llx.core'
 local environment = require 'llx.environment'
+local isinstance = require 'llx.isinstance' . isinstance
 
 local _ENV, _M = environment.create_module_environment()
 
@@ -17,18 +19,52 @@ local function default_less(a, b)
   return a < b
 end
 
+-- The items of a heap in the order they would be popped.
+local function drain(heap)
+  return heap:top_n(#heap._data)
+end
+
+-- Whether a[first..last] and b[first..last] hold equal items, in any order.
+local function same_items(a, b, first, last)
+  local used = {}
+  local first_unused = first
+  for i = first, last do
+    local found = false
+    while used[first_unused] do first_unused = first_unused + 1 end
+    for j = first_unused, last do
+      if not used[j] and compat.equals(a[i], b[j]) then
+        used[j] = true
+        found = true
+        break
+      end
+    end
+    if not found then return false end
+  end
+  return true
+end
+
 Heap = class 'Heap' {
   -- Heap()              -- empty min-heap
   -- Heap{less=fn}       -- empty with custom comparator
   -- Heap{1, 5, 3}       -- min-heap heapified from items
   -- Heap{1, 5, 3, less=fn} -- heapified with custom comparator
+  -- Heap(iterator)      -- min-heap of the values an iterator yields
+  -- Heap(heap)          -- copy, with the same comparator
   __init = function(self, opts)
     opts = opts or {}
     rawset(self, '_data', {})
-    rawset(self, '_less', opts.less or default_less)
+    rawset(self, '_less', default_less)
     local data = self._data
-    for i = 1, compat.len(opts) do
-      data[i] = opts[i]
+    if core.is_callable(opts) then
+      for _, v in opts do
+        data[#data + 1] = v
+      end
+      if isinstance(opts, Heap) then self._less = opts._less end
+    else
+      if opts.less then self._less = opts.less end
+      for i = 1, compat.len(opts) do
+        data[i] = opts[i]
+      end
     end
     -- Heapify: sift down from the last non-leaf to the root.
     for i = compat.floordiv(#data, 2), 1, -1 do
@@ -141,22 +177,32 @@ Heap = class 'Heap' {
     return 'Heap{' .. table.concat(parts, ', ') .. '}'
   end,
 
+  -- Iterates the items in no particular order, without removing them.
+  __call = function(self, state, control)
+    control = (control or 0) + 1
+    if control > #self._data then return nil end
+    return control, self._data[control]
+  end,
+
   -- Equality compares the heap as a multiset under the same
-  -- ordering: pop-and-compare on copies. Two heaps with the same
-  -- elements but different internal arrays still compare equal.
+  -- ordering. Two heaps with the same elements but different
+  -- internal arrays still compare equal, as do heaps whose items of
+  -- equal priority would be popped in different orders.
   __eq = function(self, other)
     if self._data == nil or other._data == nil then return false end
     if #self._data ~= #other._data then return false end
     if self._less ~= other._less then return false end
-    local a = Heap{less = self._less}
-    local b = Heap{less = other._less}
-    for i = 1, #self._data do a._data[i] = self._data[i] end
-    for i = 1, #other._data do b._data[i] = other._data[i] end
-    -- Re-heapify both copies (they share the underlying order).
-    for i = compat.floordiv(#a._data, 2), 1, -1 do a:_sift_down(i) end
-    for i = compat.floordiv(#b._data, 2), 1, -1 do b:_sift_down(i) end
-    while #a._data > 0 do
-      if a:pop() ~= b:pop() then return false end
+    local less = self._less
+    local a, b = drain(self), drain(other)
+    local first = 1
+    while first <= #a do
+      -- a[first..last] are the items of one priority.
+      local last = first
+      while last < #a and not less(a[first], a[last + 1]) do
+        last = last + 1
+      end
+      if not same_items(a, b, first, last) then return false end
+      first = last + 1
     end
     return true
   end,
@@ -173,12 +219,23 @@ Heap = class 'Heap' {
   end,
 }
 
+-- Something with a length and elements, from that or from an iterator.
+local function as_sequence(source)
+  if not core.is_callable(source) then return source end
+  local result = {}
+  for _, v in source do
+    result[#result + 1] = v
+  end
+  return result
+end
+
 --- Returns the n largest items from a sequence using a heap.
--- @param sequence A sequence-shaped table.
+-- @param sequence A sequence-shaped table or an iterator.
 -- @param n Number of items to return.
 -- @return A list of up to n items in descending order.
 function nlargest(sequence, n)
   if n <= 0 then return {} end
+  sequence = as_sequence(sequence)
   -- Maintain a min-heap of size n; the root is the smallest of
   -- the largest n seen so far.
   local heap = Heap{}
@@ -200,11 +257,12 @@ function nlargest(sequence, n)
 end
 
 --- Returns the n smallest items from a sequence using a heap.
--- @param sequence A sequence-shaped table.
+-- @param sequence A sequence-shaped table or an iterator.
 -- @param n Number of items to return.
 -- @return A list of up to n items in ascending order.
 function nsmallest(sequence, n)
   if n <= 0 then return {} end
+  sequence = as_sequence(sequence)
   local heap = Heap{less = function(a, b) return a > b end}
   for i = 1, compat.len(sequence) do
     local v = sequence[i]

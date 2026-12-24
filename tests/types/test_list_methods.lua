@@ -529,6 +529,47 @@ describe('List edge cases', function()
   end)
 end)
 
+describe('List edge cases', function()
+  local List = llx.List
+
+  it('extend accepts the list itself', function()
+    local list = List{1, 2}
+    list:extend(list)
+    expect(list).to.be_equal_to(List{1, 2, 1, 2})
+  end)
+
+  it('sub clamps the start of a negative step', function()
+    expect(List{1, 2, 3}:sub(5, 1, -1)).to.be_equal_to(List{3, 2, 1})
+    expect(List{}:sub(5, 1, -1)).to.be_equal_to(List{})
+  end)
+
+  it('sub rejects a step of zero', function()
+    local ok, err = pcall(List.sub, List{}, 1, 0, 0)
+    expect(ok).to.be_false()
+    expect(err).to.contain('step must not be zero')
+  end)
+
+  it('distinct accepts false, nil and NaN keys', function()
+    local list = List{1, 2, 3, 4}
+    expect(list:distinct(function(v) return v % 2 == 0 end))
+      .to.be_equal_to(List{1, 2})
+    expect(list:distinct(function(v) if v > 2 then return v end end))
+      .to.be_equal_to(List{1, 3, 4})
+    expect(compat.len(List{0/0, 1, 0/0}:distinct())).to.be_equal_to(2)
+  end)
+
+  it('rotating by a multiple of the length still copies', function()
+    local list = List{1, 2}
+    for _, n in ipairs{0, 2, -2} do
+      local rotated = list:rotate_left(n)
+      expect(rotated).to.be_equal_to(list)
+      expect(rawequal(rotated, list)).to.be_false()
+    end
+    local empty = List{}
+    expect(rawequal(empty:rotate_left(1), empty)).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

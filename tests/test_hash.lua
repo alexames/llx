@@ -317,6 +317,94 @@ describe('hash of equal values', function()
   end)
 end)
 
+
+describe('hash of a value holding itself', function()
+  it('is the same wherever equal values close the cycle', function()
+    local a = {n = 1}
+    a.next = a
+    local unrolled = {n = 1, next = a}
+    expect(llx.Table.deep_equal(a, unrolled)).to.be_true()
+    expect(hash.hash(a)).to.be_a('number')
+    expect(hash.hash(unrolled)).to.be_equal_to(hash.hash(a))
+  end)
+
+  it('still tells different values apart', function()
+    local a, b = {n = 1}, {n = 2}
+    a.next, b.next = a, b
+    expect(hash.hash(a)).to_not.be_equal_to(hash.hash(b))
+  end)
+
+  it('follows cycles through __hash', function()
+    local list = llx.List{1}
+    list:insert(list)
+    expect(hash.hash(list)).to.be_a('number')
+  end)
+
+  it('does not take a repeated table for a cycle', function()
+    local leaf = {1, {2, {3}}}
+    expect(hash.hash({leaf, leaf}))
+      .to.be_equal_to(hash.hash({{1, {2, {3}}}, {1, {2, {3}}}}))
+    expect(hash.hash({leaf, leaf}))
+      .to_not.be_equal_to(hash.hash({leaf, {1, {2, {4}}}}))
+  end)
+
+  it('works after a hash that raised', function()
+    local before = hash.hash({{1}})
+    expect(function() hash.hash({{print}}) end).to.throw()
+    expect(hash.hash({{1}})).to.be_equal_to(before)
+  end)
+end)
+
+describe('hash of cdata', function()
+  local compat = require 'llx.compat'
+
+  it('hashes a 64-bit integer as the equal number', function()
+    local one = compat.load('return 1LL')()
+    expect(hash.hash(one)).to.be_equal_to(hash.hash(1))
+    local struct = require('ffi').new('struct { int x; }')
+    expect(function() hash.hash(struct) end).to.throw()
+  end, not compat.luajit)
+end)
+
+describe('hash in coroutines', function()
+  local hash_of = require 'llx.hash' . hash
+  local can_yield = require 'llx.compat'.lua_version ~= '5.1'
+      or require 'llx.compat'.luajit
+
+  local shared = {1}
+  local function value()
+    local yielding = setmetatable({}, {__hash = function(_, result)
+      coroutine.yield()
+      return result or 'Y'
+    end})
+    return {yielding, shared}
+  end
+
+  it('keeps the walks of two coroutines apart', function()
+    local results = {}
+    local threads = {}
+    for i = 1, 2 do
+      threads[i] = coroutine.create(function()
+        results[i] = hash_of(value())
+      end)
+    end
+    for _ = 1, 2 do
+      for i = 1, 2 do
+        local ok, err = coroutine.resume(threads[i])
+        expect(ok or err).to.be_true()
+      end
+    end
+    expect(results[1] ~= nil and results[1] == results[2]).to.be_true()
+  end, not can_yield)
+
+  it('is unharmed by an abandoned one', function()
+    coroutine.resume(coroutine.create(function() hash_of(value()) end))
+    local cyclic = {}
+    cyclic.self = cyclic
+    expect(pcall(hash_of, cyclic)).to.be_true()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

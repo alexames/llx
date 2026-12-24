@@ -20,14 +20,30 @@ local reserved_words = {
 --- Checks if a string can be a bare key in a table constructor.
 -- @param s The string to check
 -- @return true if the string is a valid identifier, false otherwise
-local function is_identifier(s)
+function is_identifier(s)
   return type(s) == 'string'
          and string.find(s, identifier_pattern) ~= nil
          and not reserved_words[s]
 end
 
--- The tables being represented further up the stack.
-local in_progress = {}
+-- Represents a number so that reading it back gives the same one.
+local function repr_number(value)
+  if value ~= value then return '0/0' end
+  if value == math.huge then return '1/0' end
+  if value == -math.huge then return '-1/0' end
+  local text = tostring(value)
+  if tonumber(text) == value then return text end
+  text = compat.format('%.17g', value)
+  if compat.has_integer_subtype and not string.find(text, '[.e]') then
+    -- Keep a whole float from reading back as an integer.
+    text = text .. '.0'
+  end
+  return text
+end
+
+-- The tables being represented further up the stack; nil while no
+-- table is. A __repr may yield, so each coroutine has its own.
+local get_in_progress, set_in_progress = compat.coroutine_variable()
 
 --- Converts a table to its string representation.
 -- @param value The table to represent
@@ -56,6 +72,17 @@ local function repr_table(value)
   return '{' .. table.concat(parts, ',') .. '}'
 end
 
+-- Represents a table, through its __repr if it has one.
+local function repr_object(value, in_progress)
+  local __repr = core.getmetafield(value, '__repr')
+  -- A table inside itself has no constructor that builds it.
+  if in_progress[value] then return '{...}' end
+  in_progress[value] = true
+  local result = (__repr or repr_table)(value)
+  in_progress[value] = nil
+  return result
+end
+
 --- Converts a value to its string representation.
 -- @param value The value to represent
 -- @return A string representation of the value
@@ -64,18 +91,20 @@ function repr(value)
   if type_of_value == 'nil' then
     return 'nil'
   elseif type_of_value == 'number' then
-    return value
+    return repr_number(value)
   elseif type_of_value == 'boolean' then
     if value then return 'true' else return 'false' end
   elseif type_of_value == 'string' then
     return compat.format('%q', value)
   elseif type_of_value == 'table' then
-    local __repr = core.getmetafield(value, '__repr')
-    -- A table inside itself has no constructor that builds it.
-    if in_progress[value] then return '{...}' end
-    in_progress[value] = true
-    local ok, result = pcall(__repr or repr_table, value)
-    in_progress[value] = nil
+    local in_progress = get_in_progress()
+    if in_progress then return repr_object(value, in_progress) end
+    -- Only the outermost table is protected, so that an error drops
+    -- every mark: Lua limits how deeply pcalls nest.
+    in_progress = {}
+    set_in_progress(in_progress)
+    local ok, result = pcall(repr_object, value, in_progress)
+    set_in_progress(nil)
     if not ok then error(result, 0) end
     return result
   else

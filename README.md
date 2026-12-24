@@ -22,11 +22,15 @@ Via LuaRocks using the custom server:
 luarocks install llx --server=https://alexames.github.io/luarocks-repository
 ```
 
-Or clone the repository directly:
+Or install from a clone of the repository:
 
 ```sh
 git clone https://github.com/alexames/llx.git
+cd llx
+luarocks make --local llx-scm-1.rockspec
 ```
+
+On LuaJIT, use `llx-luajit-scm-1.rockspec` instead.
 
 ## Quick start
 
@@ -75,16 +79,17 @@ properties, metamethods, and auto-generated conversion functions.
 
 ```lua
 local decorated = llx.decorator.decorated
+local property = llx.property.property
 
 local Rectangle = llx.class 'Rectangle' {
   __init = function(self, w, h)
     self._w, self._h = w, h
   end,
-  [decorated('width', llx.property)] = {
+  [decorated('width', property)] = {
     get = function(self) return self._w end,
     set = function(self, v) self._w = v end,
   },
-  [decorated('area', llx.property)] = {
+  [decorated('area', property)] = {
     get = function(self) return self._w * self._h end,  -- read-only
   },
 }
@@ -168,7 +173,7 @@ for _, batch in f.batched(f.range(1, 100), 10) do ... end
 
 -- Reductions
 local total = f.sum(f.range(1, 101))
-local groups = f.group_by({1,2,3,4,5}, function(v) return v % 2 end)
+local groups = f.group_by(llx.List{1,2,3,4,5}, function(v) return v % 2 end)
 
 -- Combinators
 local add5 = f.partial(function(a, b) return a + b end, 5)
@@ -735,7 +740,9 @@ describe('parser', function()
   end)
 end)
 
-if llx.main_file() then os.exit(unit.run_unit_tests() == 0) end
+if llx.main_file() then
+  os.exit(unit.run_unit_tests() == 0 and 0 or 1)
+end
 ```
 
 ### Strict mode
@@ -973,7 +980,7 @@ file) still requires the rock to be installed and on the package
 path:
 
 ```sh
-luarocks make --local
+luarocks make --local llx-scm-1.rockspec
 eval "$(luarocks path)" && lua tests/test_core.lua
 ```
 

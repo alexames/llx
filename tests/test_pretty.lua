@@ -182,6 +182,31 @@ describe('pretty.pprint', function()
   end)
 end)
 
+describe('pretty.format of text with a newline', function()
+  it('escapes it, so that the table stays on one line', function()
+    expect(pretty.format({x = 'a\nb'})).to.be_equal_to('{x = "a\\nb"}')
+  end)
+
+  it('renders each value a bounded number of times', function()
+    local calls = 0
+    local value = setmetatable({}, {__tostring = function()
+      calls = calls + 1
+      return 'a\nb'
+    end})
+    for _ = 1, 12 do value = {value} end
+    pretty.format(value)
+    expect(calls <= 13).to.be_true()
+  end)
+end)
+
+describe('pretty.format of LuaJIT cdata', function()
+  it('accepts it as a key', function()
+    local key = compat.load('return 1LL')()
+    expect(pretty.format({[key] = 1, x = 2}))
+      .to.be_equal_to('{x = 2, [1LL] = 1}')
+  end, not rawget(_G, 'jit'))
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

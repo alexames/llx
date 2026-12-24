@@ -8,6 +8,7 @@ local isinstance_module = require 'llx.isinstance'
 
 local _ENV, _M = environment.create_module_environment()
 
+local class_keys = getclass_module.class_keys
 local getclass = getclass_module.getclass
 local InvalidArgumentException = exceptions.InvalidArgumentException
 local InvalidArgumentTypeException = exceptions.InvalidArgumentTypeException
@@ -34,6 +35,16 @@ local function describe_actual(value)
   return value_class
 end
 
+-- Whether a value's class, or an ancestor of it, has the given name.
+local function is_instance_of_name(value, type_name)
+  for _, key in ipairs(class_keys(value)) do
+    if key == type_name then
+      return true
+    end
+  end
+  return false
+end
+
 -- `name` is the parameter name when known (the check_arguments
 -- path); the check_returns paths have positions, not names, and
 -- leave it nil. A nil expected_type means the caller's declaration
@@ -54,7 +65,7 @@ local function check_argument(index, value, expected_type, name)
   end
   local is_correct_type, exception
   if type(expected_type) == 'string' then
-    is_correct_type = getclass(value).__name == expected_type
+    is_correct_type = is_instance_of_name(value, expected_type)
   else
     is_correct_type, exception = isinstance(value, expected_type)
   end
@@ -213,6 +224,28 @@ function check_returns_exact(expected_types, return_values, count)
   end
 end
 
+-- Parameter counts by function: Lua 5.1 has to dump a function to
+-- count them.
+local parameter_counts = setmetatable({}, {__mode = 'k'})
+
+-- The number of named parameters of the function running at a level
+-- (1 is the caller of this function), or nil where the host leaves no
+-- way to tell.
+local function parameter_count(level)
+  if not (debug.getinfo and string.dump) then
+    return nil
+  end
+  local func = debug.getinfo(level + 1, 'f').func
+  -- Lua 5.1 keeps nothing of a function that made a tail call.
+  if func == nil then return nil end
+  local count = parameter_counts[func]
+  if count == nil then
+    count = compat.function_parameters(func)
+    parameter_counts[func] = count
+  end
+  return count
+end
+
 -- Checks the calling function's named parameters (via debug.getlocal)
 -- against the {name = type} table. The checks run inside a TypeVar
 -- binding scope (llx.types.matchers), the same hooks llx.signature
@@ -230,9 +263,13 @@ function check_arguments(expected_types)
   -- below would introduce.
   local names, values = {}, {}
   local count = 0
-  while true do
+  -- The parameters are the first locals. After them come the hidden
+  -- `arg` or vararg table of a variadic function, the function's other
+  -- locals, and temporaries.
+  local limit = parameter_count(2)
+  while count ~= limit do
     local name, value = debug.getlocal(2, count + 1)
-    if name == nil then
+    if name == nil or name:sub(1, 1) == '(' then
       break
     end
     count = count + 1

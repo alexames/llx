@@ -298,6 +298,15 @@ describe('Option', function()
   end)
 end)
 
+describe('Result and Option payloads', function()
+  it('compares them by the rules of Lua 5.3 everywhere', function()
+    local List = llx.List
+    expect(Ok(List{1}) == Ok({1})).to.be_true()
+    expect(Some(List{1}) == Some({1})).to.be_true()
+    expect(Some(List{1}) == Some({2})).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

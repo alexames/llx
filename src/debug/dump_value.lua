@@ -7,11 +7,14 @@ local _ENV, _M = environment.create_module_environment()
 
 local function table_is_list(t)
   local count = 0
+  local length = compat.len(t)
   for k, _ in compat.pairs(t) do
-    if type(k) ~= 'number' then return false end
+    if type(k) ~= 'number' or k < 1 or k > length or k % 1 ~= 0 then
+      return false
+    end
     count = count + 1
   end
-  return count == #t
+  return count == length
 end
 
 function dump_value(t, visited)
@@ -33,10 +36,8 @@ function dump_value(t, visited)
         end
         if type(k) == 'string' then
           result = result .. k .. '='
-        elseif type(k) == 'number' then
-          if not is_list then
-            result = result .. '[' .. k .. ']='
-          end
+        elseif not is_list then
+          result = result .. '[' .. dump_value(k, visited) .. ']='
         end
         result = result .. dump_value(v, visited)
       end

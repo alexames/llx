@@ -1075,6 +1075,120 @@ describe('functional edge cases', function()
   end)
 end)
 
+describe('functional composition', function()
+  local f = llx.functional
+  local List = llx.List
+
+  local function even(v) return v % 2 == 0 end
+
+  -- Every value an iterator yields after its control, up to a limit that
+  -- turns an endless iterator into a failure rather than a hang.
+  local function rows(iterator)
+    local result = {}
+    local control
+    for _ = 1, 20 do
+      local row = compat.pack(iterator(nil, control))
+      control = row[1]
+      if control == nil then break end
+      result[#result + 1] = table.concat(row, ' ', 2, row.n)
+    end
+    return table.concat(result, ',')
+  end
+
+  it('zips an iterator that relies on its own control', function()
+    expect(rows(f.zip(f.filter(even, List{1, 2, 3, 4, 5, 6}),
+                      List{'a', 'b', 'c'}))).to.be_equal_to('2 a,4 b,6 c')
+  end)
+
+  it('continues past a false control', function()
+    local function groups() return f.group_by(List{1, 2, 3}, even) end
+    local seen = 0
+    for _ in f.enumerate(groups()) do seen = seen + 1 end
+    expect(seen).to.be_equal_to(2)
+    seen = 0
+    for _ in f.tap(function() seen = seen + 1 end, groups()) do end
+    expect(seen).to.be_equal_to(2)
+    expect(#f.map(function(v) return v end, f.zip(groups())))
+      .to.be_equal_to(2)
+    expect(rows(f.flatten(groups()))).to.be_equal_to('1,3,2')
+  end)
+
+  it('keeps the values after a nil one', function()
+    local _, a, b = f.zip(f.repeat_elem(nil, 2), f.range(4))()
+    expect(a).to.be_nil()
+    expect(b).to.be_equal_to(1)
+    local function second(_, v) return v end
+    expect(f.map(second, f.repeat_elem(nil, 2), f.range(4)))
+      .to.be_equal_to(List{1, 2})
+    expect(f.star_map(second, f.repeat_elem(nil, 2), f.range(4))())
+      .to.be_equal_to(1)
+  end)
+
+  it('passes cartesian_product to the other functions', function()
+    local function product()
+      return f.cartesian_product(List{1, 2}, List{3, 4})
+    end
+    expect(rows(product())).to.be_equal_to('1 3,1 4,2 3,2 4')
+    expect(f.map(function(v) return v end, product()))
+      .to.be_equal_to(List{1, 1, 2, 2})
+    expect(llx.Seq(product()):count()).to.be_equal_to(4)
+    expect(f.cartesian_product()()).to.be_nil()
+  end)
+
+  it('yields nothing when given no sequences', function()
+    expect(f.zip()()).to.be_nil()
+    expect(f.zip_packed()()).to.be_nil()
+    expect(f.star_map(even)()).to.be_nil()
+    expect(f.interleave()()).to.be_nil()
+    expect(f.zip_with(even)).to.be_equal_to(List{})
+  end)
+
+  it('takes a false or nil key as a key', function()
+    local function over_two(v) return v > 2 end
+    expect(f.distinct(List{1, 2, 3, 4}, over_two))
+      .to.be_equal_to(List{1, 3})
+    expect(f.unique_justseen(List{1, 2, 3, 4}, over_two))
+      .to.be_equal_to(List{1, 3})
+    expect(List{1, 2, 3, 4}:distinct(over_two))
+      .to.be_equal_to(List{1, 3})
+    expect(f.distinct(List{1, 2}, function() end))
+      .to.be_equal_to(List{1})
+  end)
+
+  it('splits where the truth of the predicate changes', function()
+    local function letter(s) return s:match('%a') end
+    expect(#f.split_when(List{'a1', 'b1', '2'}, letter)).to.be_equal_to(2)
+  end)
+
+  it('ends a range at the largest number', function()
+    local top = compat.has_integer_subtype
+        and tonumber('9223372036854775807') or 2 ^ 53
+    local count = 0
+    for _ in f.range_inclusive(top - 1, top) do
+      count = count + 1
+      if count > 5 then break end
+    end
+    expect(count).to.be_equal_to(2)
+  end)
+
+  it('stays ended once a range is over', function()
+    local iterator = f.range(1, 2)
+    iterator()
+    expect(iterator()).to.be_nil()
+    expect(iterator()).to.be_nil()
+  end)
+
+  it('composes no functions into the identity', function()
+    expect(f.compose()(3)).to.be_equal_to(3)
+    expect(f.pipe()(3)).to.be_equal_to(3)
+  end)
+
+  it('rejects a step of take_nth that never advances', function()
+    expect(function() f.take_nth(List{1}, 0) end)
+      .to.throw('take_nth: n must be at least 1')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

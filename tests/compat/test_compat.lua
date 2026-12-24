@@ -278,6 +278,25 @@ describe('llx without the debug library', function()
   end)
 end)
 
+
+describe('compat.format', function()
+  it('should keep what follows a zero byte', function()
+    expect(compat.format('%s|%d|%%|%5.1f|%s', 'a\0b', 3, 1.25, nil))
+      .to.be_equal_to('a\0b|3|%|  1.2|nil')
+    expect((pcall(compat.format, '%s%s', 'a\0b'))).to.be_false()
+  end)
+end)
+
+describe('compat.equals on cdata', function()
+  it('should compare 64-bit integers by value', function()
+    local box = compat.load('return ... + 0LL')
+    expect(compat.equals(box(1), box(1))).to.be_true()
+    expect(compat.equals(box(1), 1)).to.be_true()
+    expect(compat.equals(box(1), box(2))).to.be_false()
+    expect(llx.Tuple{box(1)} == llx.Tuple{box(1)}).to.be_true()
+  end, not compat.luajit)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

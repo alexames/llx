@@ -705,6 +705,65 @@ describe('tracing module exports', function()
   end)
 end)
 
+-------------------------------------------------------------------------------
+-- nil arguments and results, and graph parameters
+-------------------------------------------------------------------------------
+
+describe('tracing nil', function()
+  -- The traced form of a function.
+  local function trace(func)
+    local _, _, wrapped = tracing.tracer:decorate({__name = 'NilTest'},
+                                                  'f', func)
+    return wrapped
+  end
+
+  it('passes nil arguments and results through', function()
+    local received
+    local f = trace(function(...)
+      received = compat.pack(...)
+      return nil, 'boom', nil
+    end)
+    local results = compat.pack(f(nil, 2, nil))
+    expect(received.n).to.be_equal_to(3)
+    expect(received[2]).to.be_equal_to(2)
+    expect(results.n).to.be_equal_to(3)
+    expect(results[1].value).to.be_nil()
+    expect(results[2].value).to.be_equal_to('boom')
+  end)
+
+  it('returns nothing where the function does', function()
+    expect(select('#', trace(function() end)())).to.be_equal_to(0)
+  end)
+
+  it('replays nil arguments in a graph', function()
+    local result = trace(function(a, b, ...)
+      return a == nil and b == 2 and select('#', ...)
+    end)(nil, 2, nil)
+    local found = false
+    for _, node_results in ipairs(result:generate_invocation_graph()()) do
+      if node_results[1] == 1 then found = true end
+    end
+    expect(found).to.be_true()
+  end)
+
+  it('evaluates parameters, or the arguments given for them', function()
+    local add = trace(function(a, b) return a * 10 + b end)
+    local first, second = TracedParameter(5), TracedParameter(6)
+    local result = add(second, first)
+    local graph = result:generate_invocation_graph()
+    -- The node that computed the result is the one with edges.
+    local function run(args)
+      local results = graph(args)
+      for i, node in ipairs(graph.nodes) do
+        if #node.argument_edges > 0 then return results[i][1] end
+      end
+    end
+    expect(run()).to.be_equal_to(65)
+    expect(run{1, 2}).to.be_equal_to(21)
+    expect(run{1}).to.be_equal_to(61)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

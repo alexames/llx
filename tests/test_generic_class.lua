@@ -290,6 +290,34 @@ describe('repr / parse round-trip', function()
   end)
 end)
 
+describe('GenericAlias hashing', function()
+  it('should hash equal aliases alike', function()
+    local hash = require 'llx.hash' . hash
+    local Box = llx.class 'Box' : generic('T') {}
+    local GenericAlias = llx.GenericAlias
+    local a = GenericAlias(Box, {llx.Integer})
+    local b = GenericAlias(Box, {llx.Integer})
+    expect(a == b).to.be_true()
+    expect(hash(a)).to.be_equal_to(hash(b))
+    expect(hash(a))
+        .to_not.be_equal_to(hash(GenericAlias(Box, {llx.String})))
+    local table_of = llx.HashTable()
+    table_of[a] = 'found'
+    expect(table_of[b]).to.be_equal_to('found')
+  end)
+
+  it('should keep the hash of an alias whose Lazy resolves', function()
+    local hash = require 'llx.hash' . hash
+    local Box = llx.class 'Box' : generic('T') {}
+    local lazy = llx.Lazy(function() return llx.Integer end)
+    local alias = llx.GenericAlias(Box, {lazy})
+    local before = hash(alias)
+    llx.resolve_lazy(lazy)
+    expect(hash(alias)).to.be_equal_to(before)
+    expect(hash(llx.GenericAlias(Box, {lazy}))).to.be_equal_to(before)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

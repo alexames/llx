@@ -18,7 +18,7 @@ using llx from other projects; the aggregate test runner works without it.
 Install from the local source with:
 
 ```sh
-luarocks make --local
+luarocks make --local llx-scm-1.rockspec
 ```
 
 Re-run this after adding or renaming a module (and add the module to the
@@ -42,7 +42,7 @@ still resolves `llx.*` through the normal package path, so it needs the
 rock installed and visible:
 
 ```sh
-luarocks make --local
+luarocks make --local llx-scm-1.rockspec
 eval "$(luarocks path)" && lua tests/test_core.lua
 ```
 

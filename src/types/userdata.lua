@@ -18,6 +18,8 @@ function metatable:__tostring()
   return 'Userdata'
 end
 
+function metatable:__repr() return 'Userdata' end
+
 setmetatable(Userdata, metatable)
 
 return _M

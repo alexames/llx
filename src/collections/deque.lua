@@ -6,6 +6,7 @@
 
 local compat = require 'llx.compat'
 local class = require 'llx.class' . class
+local core = require 'llx.core'
 local environment = require 'llx.environment'
 
 local _ENV, _M = environment.create_module_environment()
@@ -16,7 +17,7 @@ Deque = class 'Deque' {
     rawset(self, '_first', 1)
     rawset(self, '_last', 0)
     if iterable then
-      if type(iterable) == 'function' then
+      if core.is_callable(iterable) then
         for _, v in iterable do
           self:push_right(v)
         end
@@ -92,7 +93,7 @@ Deque = class 'Deque' {
 
   contains = function(self, value)
     for i = self._first, self._last do
-      if self._storage[i] == value then return true end
+      if compat.equals(self._storage[i], value) then return true end
     end
     return false
   end,
@@ -124,8 +125,8 @@ Deque = class 'Deque' {
     if self._storage == nil or other._storage == nil then return false end
     if compat.len(self) ~= compat.len(other) then return false end
     for i = 0, compat.len(self) - 1 do
-      if self._storage[self._first + i]
-          ~= other._storage[other._first + i] then
+      if not compat.equals(self._storage[self._first + i],
+                           other._storage[other._first + i]) then
         return false
       end
     end

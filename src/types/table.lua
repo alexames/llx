@@ -158,7 +158,7 @@ end
 
 function Table:find(value)
   for k, v in compat.pairs(self) do
-    if v == value then
+    if compat.equals(v, value) then
       return k, v
     end
   end
@@ -174,7 +174,7 @@ end
 
 function Table:ifind(value, init)
   for i=init or 1, compat.len(self) do
-    if self[i] == value then
+    if compat.equals(self[i], value) then
       return i, value
     end
   end
@@ -189,8 +189,8 @@ function Table:ifind_if(predicate, init)
 end
 
 function Table:insert_unique(value)
-  if not self:ifind(value) then
-    self:insert(value)
+  if not Table.ifind(self, value) then
+    Table.insert(self, value)
   end
 end
 
@@ -309,7 +309,8 @@ end
 -- @return true if the table is empty, false otherwise
 -- @usage Table.is_empty({})  -- returns true
 function Table:is_empty()
-  return next(self) == nil
+  for _ in compat.pairs(self) do return false end
+  return true
 end
 
 --- Returns a new table with all keys transformed by a function.
