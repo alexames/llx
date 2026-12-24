@@ -75,6 +75,11 @@ describe('behaviour shared by every Lua version', function()
     expect(-'abc').to.be_equal_to('cba')
   end)
 
+  it('replaces with a literal percent sign', function()
+    expect(('a.b'):replace('.', '%')).to.be_equal_to('a%b')
+    expect(('a.b'):replace('.', '%0')).to.be_equal_to('a%0b')
+  end)
+
 end)
 
 if llx.main_file() then

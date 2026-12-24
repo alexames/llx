@@ -152,7 +152,10 @@ end
 -- @usage ('a.b.c'):replace('.', '-')  -- returns 'a-b-c'
 function String:replace(old, new, count)
   local escaped = escape_pattern(old)
-  local result = self:gsub(escaped, new, count)
+  -- '%' is special in a replacement string, and Lua versions disagree on
+  -- a stray one; doubling it makes the replacement literal.
+  local replacement = tostring(new):gsub('%%', '%%%%')
+  local result = self:gsub(escaped, replacement, count)
   return result
 end
 
