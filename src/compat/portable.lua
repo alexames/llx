@@ -94,6 +94,20 @@ function M.record_class_metatables(proxy, instance_metatable,
   own_metatables[proxy] = proxy_metatable
 end
 
+local running = M.optional_global(function() return coroutine.running end)
+    or function() end
+
+--- A variable with a value of its own in each coroutine, nil at first.
+-- @return A function that returns the running coroutine's value, and one
+--   that sets it.
+function M.coroutine_variable()
+  local values = setmetatable({}, {__mode = 'k'})
+  -- Stands for the main thread, which Lua 5.1 does not name.
+  local main = {}
+  return function() return values[running() or main] end,
+    function(value) values[running() or main] = value end
+end
+
 --- The metatable of a value, read past a `__metatable` field where the
 -- host has debug.getmetatable.
 --

@@ -236,6 +236,8 @@ local function parameter_count(level)
     return nil
   end
   local func = debug.getinfo(level + 1, 'f').func
+  -- Lua 5.1 keeps nothing of a function that made a tail call.
+  if func == nil then return nil end
   local count = parameter_counts[func]
   if count == nil then
     count = compat.function_parameters(func)

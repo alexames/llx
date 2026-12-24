@@ -171,7 +171,17 @@ function divmod(a, b)
   end
   local r = math.fmod(a, b)
   if r ~= 0 and (r < 0) ~= (b < 0) then r = r + b end
-  return compat.floordiv(a, b), r
+  if r ~= r or compat.has_integer_subtype
+      and compat.math_type(a) == 'integer'
+      and compat.math_type(b) == 'integer' then
+    return compat.floordiv(a, b), r
+  end
+  -- a / b may round up to a whole number that r does not belong to, so
+  -- the quotient comes from r. It is whole but for rounding.
+  local exact = (a - r) / b
+  local q = compat.floordiv(exact, 1)
+  if exact - q > 0.5 then q = q + 1 end
+  return q, r
 end
 
 --- Returns the most common value in a sequence.

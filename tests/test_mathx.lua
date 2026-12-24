@@ -511,6 +511,19 @@ describe('mathx numeric limits', function()
   end)
 end)
 
+describe('mathx.divmod', function()
+  it('returns a quotient and remainder that belong together', function()
+    for _, b in ipairs{0.1, 0.2, 0.3, 0.7, 0.01, -0.1} do
+      for i = 1, 200 do
+        local a = i * b
+        local q, r = llx.mathx.divmod(a, b)
+        expect(math.abs(q * b + r - a) < 1e-12).to.be_true()
+        expect(q % 1).to.be_equal_to(0)
+      end
+    end
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Set` and `Heap` instances are iterators, as `List` and `Deque` are, so
   `List(set)`, `Seq(heap)` and `for element in set` work.
 - `Heap`, `nlargest` and `nsmallest` accept an iterator, and `Heap(heap)`
-  copies a heap with its comparator.
+  copies a heap with its comparator. Both now satisfy a `Callable`
+  matcher, as `List` does.
 - `repr.is_identifier` and `getclass.class_keys`.
 - `llx.bytecode.lua53`, a reader for Lua 5.3 chunks, which
   `llx.bytecode.read_bytes` uses when running on 5.3.
@@ -54,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It returned the number itself.
 - `run_unit_tests` runs the `global_before_all` and `global_after_all`
   hooks, which only `run_tests` ran. One that raises fails the run.
+- `hash` and `repr` of a table run its `__hash` and `__repr` under `pcall`,
+  through which Lua 5.1 cannot yield.
 - Several hooks of one kind in a `describe` block all run, in order. The
   last one used to replace the others.
 - A `Mock` records a call before running its implementation, so a call
@@ -121,6 +124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `before_each` and `after_each` of a nested `describe` block never ran.
 - `before_all` and `after_all` never ran for a block holding only nested
   blocks, and one that raised did not fail the tests nested further in.
 - A spy stayed installed for later tests when `before_each` raised, and
@@ -135,8 +139,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A class with several bases lost the properties and customized `__index`
   of all but the first that had one, and resolved methods in the wrong
   order. Chained `extends` calls dropped the earlier bases.
-- A subclass field hides an inherited property whether or not the
-  subclass declares properties of its own.
+- A subclass field hides an inherited property, for reads and writes,
+  whether or not the subclass declares properties of its own.
+- `tointeger` and `Integer` read an integer in a string exactly.
 - `with` passed the body's first result to `__close` as an error, and
   methods called through `closing` wrote to the wrapper.
 - `HashTable` skipped colliding entries when one was removed during

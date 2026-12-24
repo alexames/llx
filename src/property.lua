@@ -32,6 +32,16 @@ function find_property(class_table, k)
   return nil, false
 end
 
+-- The class whose properties apply to an object that a class's handler
+-- was called for: a subclass can hide a property of that class.
+local function class_of(t, class_table)
+  local object_class = getmetatable(t)
+  if type(object_class) == 'table' and object_class.__is_llx_class then
+    return object_class
+  end
+  return class_table
+end
+
 --- Treat a getter/setter pair on a table as a field.
 Property = class 'Property' : extends(Decorator) {
   decorate = function(self, class_table, name, value)
@@ -50,7 +60,7 @@ Property = class 'Property' : extends(Decorator) {
         return property.get(t)
       end
       class_table.__newindex = function(t, k, v)
-        local property = find_property(class_table, k)
+        local property = find_property(class_of(t, class_table), k)
         if property == nil then
           old_newindex(t, k, v)
           return

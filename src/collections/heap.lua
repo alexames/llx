@@ -27,9 +27,11 @@ end
 -- Whether a[first..last] and b[first..last] hold equal items, in any order.
 local function same_items(a, b, first, last)
   local used = {}
+  local first_unused = first
   for i = first, last do
     local found = false
-    for j = first, last do
+    while used[first_unused] do first_unused = first_unused + 1 end
+    for j = first_unused, last do
       if not used[j] and compat.equals(a[i], b[j]) then
         used[j] = true
         found = true

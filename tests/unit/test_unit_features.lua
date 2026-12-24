@@ -847,6 +847,68 @@ describe('matcher edge cases', function()
   end)
 end)
 
+describe('hooks of nested blocks', function()
+  it('run around their tests, whatever the order of declaration', function()
+    local log = {}
+    local function note(name)
+      return function() table.insert(log, name) end
+    end
+    run_apart(function()
+      describe('outer', function()
+        before_each(note('+outer'))
+        describe('inner', function()
+          before_each(note('+inner'))
+          after_each(note('-inner'))
+          it('a', note('a'))
+        end)
+        it('b', note('b'))
+        after_each(note('-outer'))
+        before_each(note('+late'))
+      end)
+    end)
+    expect(table.concat(log, ' ')).to.be_equal_to(
+      '+outer +late b -outer +outer +late +inner a -inner -outer')
+  end)
+
+  it('fail the test when they raise', function()
+    for _, hook in ipairs({before_each, after_each}) do
+      local outcomes, failures = run_apart(function()
+        describe('outer', function()
+          it('a', llx.noop)
+          describe('inner', function()
+            hook(function() error('boom') end)
+            it('b', llx.noop)
+          end)
+        end)
+      end)
+      expect(outcomes).to.be_equal_to('a ran, b failed')
+      expect(failures).to.be_equal_to(1)
+    end
+  end)
+
+  it('share self with the test', function()
+    local seen
+    run_apart(function()
+      describe('outer', function()
+        before_each(function(self) self.a = 1 end)
+        describe('inner', function()
+          before_each(function(self) self.b = 2 end)
+          it('t', function(self) seen = self.a + self.b end)
+        end)
+      end)
+    end)
+    expect(seen).to.be_equal_to(3)
+  end)
+
+  it('report a raising global hook when no test runs', function()
+    local outcomes, failures = run_apart(function()
+      describe('suite', function() it.skip('a', llx.noop) end)
+    end, {function() error('boom') end})
+    expect(outcomes).to.be_equal_to('a skipped, global_before_all failed')
+    expect(failures).to.be_equal_to(1)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -355,10 +355,14 @@ local function inherited_newindex(class_table)
     -- Required lazily: llx.property requires this module.
     find_property = find_property or require 'llx.property' . find_property
     local handler = handlers[1]
-    for i, base in ipairs(bases) do
-      if find_property(base, k) ~= nil then
-        handler = handlers[i]
-        break
+    -- nil too where a base ahead of the property's hides it.
+    local property = find_property(class_table, k)
+    if property ~= nil then
+      for i, base in ipairs(bases) do
+        if find_property(base, k) == property then
+          handler = handlers[i]
+          break
+        end
       end
     end
     if type(handler) == 'function' then
@@ -862,7 +866,11 @@ local function create_internal_class_table(name)
 
     -- What the class defines under a key, where indexing it would answer
     -- an inherited value.
-    __own_field = function(k) return rawget(class_table, k) end;
+    __own_field = function(k)
+      -- Every class has a `class` field, which hides nothing.
+      if k == 'class' then return nil end
+      return rawget(class_table, k)
+    end;
   }
   -- Not recorded in __metafields, so a __tostring the class or a base
   -- class defines replaces it rather than being shadowed by it.

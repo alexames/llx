@@ -420,6 +420,57 @@ describe('a plain field over an inherited property', function()
   end)
 end)
 
+describe('a property hidden by a subclass field', function()
+  local class = require 'llx.class' . class
+  local decorated = require 'llx.decorator' . decorated
+  local property = require 'llx.property' . property
+
+  local function base()
+    return class 'A' {
+      [decorated('y', property)] = {get = function() return 'A' end},
+    }
+  end
+
+  it('is written as a field', function()
+    local Own = class 'Own' : extends(base()) {
+      y = 5,
+      [decorated('z', property)] = {get = function() return 'z' end},
+    }
+    local Plain = class 'Plain' : extends(base()) {y = 5}
+    local First = class 'First' {y = 5}
+    local Second = class 'Second' : extends(First, base()) {}
+    for _, Class in ipairs{Own, Plain, Second} do
+      local object = Class()
+      expect(object.y).to.be_equal_to(5)
+      object.y = 7
+      expect(object.y).to.be_equal_to(7)
+    end
+  end)
+
+  it('still writes through a custom __newindex', function()
+    local written = {}
+    local Base = class 'Base' {
+      __newindex = function(t, k, v) written[k] = v end,
+    }
+    local Derived = class 'Derived' : extends(Base) {
+      count = 0,
+      [decorated('z', property)] = {get = function() return 'z' end},
+    }
+    Derived().count = 3
+    expect(written.count).to.be_equal_to(3)
+  end)
+
+  it('is not hidden by the class field every class has', function()
+    local K = class 'K' {
+      [decorated('class', property)] = {get = function() return 'K3' end},
+    }
+    local L = class 'L' : extends(K) {
+      [decorated('z', property)] = {get = function() return 'z' end},
+    }
+    expect(L().class).to.be_equal_to('K3')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

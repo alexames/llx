@@ -366,6 +366,45 @@ describe('hash of cdata', function()
   end, not compat.luajit)
 end)
 
+describe('hash in coroutines', function()
+  local hash_of = require 'llx.hash' . hash
+  local can_yield = require 'llx.compat'.lua_version ~= '5.1'
+      or require 'llx.compat'.luajit
+
+  local shared = {1}
+  local function value()
+    local yielding = setmetatable({}, {__hash = function(_, result)
+      coroutine.yield()
+      return result or 'Y'
+    end})
+    return {yielding, shared}
+  end
+
+  it('keeps the walks of two coroutines apart', function()
+    local results = {}
+    local threads = {}
+    for i = 1, 2 do
+      threads[i] = coroutine.create(function()
+        results[i] = hash_of(value())
+      end)
+    end
+    for _ = 1, 2 do
+      for i = 1, 2 do
+        local ok, err = coroutine.resume(threads[i])
+        expect(ok or err).to.be_true()
+      end
+    end
+    expect(results[1] ~= nil and results[1] == results[2]).to.be_true()
+  end, not can_yield)
+
+  it('is unharmed by an abandoned one', function()
+    coroutine.resume(coroutine.create(function() hash_of(value()) end))
+    local cyclic = {}
+    cyclic.self = cyclic
+    expect(pcall(hash_of, cyclic)).to.be_true()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

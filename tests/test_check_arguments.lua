@@ -496,6 +496,15 @@ describe('type names given as strings', function()
   end)
 end)
 
+describe('check_arguments in a tail call', function()
+  it('does not raise', function()
+    local check_arguments =
+        require 'llx.check_arguments' . check_arguments
+    local function f(a) return check_arguments{a = llx.Number} end
+    expect(pcall(f, 1)).to.be_true()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

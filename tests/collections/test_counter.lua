@@ -230,6 +230,14 @@ describe('Counter sources', function()
   end)
 end)
 
+describe('Counter of a packed list', function()
+  it('does not count the n field', function()
+    local c = Counter(compat.pack('a', 'b', 'a'))
+    expect(c:get('a')).to.be_equal_to(2)
+    expect(c:total()).to.be_equal_to(3)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

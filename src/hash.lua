@@ -114,30 +114,33 @@ local CYCLE = {}
 -- How many tables deep a value holding a cycle is hashed.
 local CYCLIC_DEPTH = 2
 
--- The tables the running walk is inside, nil when none is running.
-local walking = nil
--- How many of them, and how many it may enter: nil for any number.
-local depth, max_depth = 0, nil
+-- The running walk, nil when there is none: `inside` holds the tables it
+-- is inside, `depth` how many they are, and `limit` how many it may
+-- enter, nil for any number. A __hash may yield, so each coroutine has
+-- its own.
+local get_walk, set_walk = compat.coroutine_variable()
 
--- Hashes a table's contents, as part of the running walk.
-local function hash_contents(hash_function, value, hash)
-  if max_depth then
-    if depth >= max_depth then return hash end
-  elseif walking[value] then
+-- Hashes a table's contents, as part of a walk.
+local function hash_contents(walk, hash_function, value, hash)
+  local inside = walk.inside
+  if walk.limit then
+    if walk.depth >= walk.limit then return hash end
+  elseif inside[value] then
     error(CYCLE, 0)
   end
-  walking[value] = true
-  depth = depth + 1
+  inside[value] = true
+  walk.depth = walk.depth + 1
   hash = hash_function(value, hash)
-  depth = depth - 1
-  walking[value] = nil
+  walk.depth = walk.depth - 1
+  inside[value] = nil
   return hash
 end
 
-local function walk(limit, hash_function, value, hash)
-  walking, depth, max_depth = {}, 0, limit
-  local ok, result = pcall(hash_contents, hash_function, value, hash)
-  walking = nil
+local function start_walk(limit, hash_function, value, hash)
+  local walk = {inside = {}, depth = 0, limit = limit}
+  set_walk(walk)
+  local ok, result = pcall(hash_contents, walk, hash_function, value, hash)
+  set_walk(nil)
   return ok, result
 end
 
@@ -146,9 +149,9 @@ end
 -- with a cycle anywhere is hashed to a fixed depth, which cannot tell
 -- them apart.
 local function hash_from(hash_function, value, hash)
-  local ok, result = walk(nil, hash_function, value, hash)
+  local ok, result = start_walk(nil, hash_function, value, hash)
   if not ok and rawequal(result, CYCLE) then
-    ok, result = walk(CYCLIC_DEPTH, hash_function, value, hash)
+    ok, result = start_walk(CYCLIC_DEPTH, hash_function, value, hash)
   end
   if not ok then error(result, 0) end
   return result
@@ -171,7 +174,8 @@ function hash_value(value, hash)
   end
   hash = hash_string(type_name, hash)
   if value_type ~= 'table' then return hash_function(value, hash) end
-  if walking then return hash_contents(hash_function, value, hash) end
+  local walk = get_walk()
+  if walk then return hash_contents(walk, hash_function, value, hash) end
   return hash_from(hash_function, value, hash)
 end
 

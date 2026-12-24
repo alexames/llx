@@ -750,9 +750,12 @@ local TestSuite = class 'TestSuite' {
   run_test = function(self, printer, test, ...)
     printer.test_begin(self, test.name)
     local start_time = os.clock()
-    local setup_ok, setup_err = pcall(self.setup, self)
+    -- The hooks of the block that holds the test, which include those of
+    -- the blocks around it. They share `self` with the test.
+    local setup, teardown = test.suite.setup, test.suite.teardown
+    local setup_ok, setup_err = pcall(setup, self)
     if not setup_ok then
-      pcall(self.teardown, self)
+      pcall(teardown, self)
       pcall(mock_module.restore_all_spies)
       local elapsed = os.clock() - start_time
       printer.test_end(
@@ -762,7 +765,7 @@ local TestSuite = class 'TestSuite' {
       return false, setup_err
     end
     local successful, err = pcall(test.func, self, ...)
-    local teardown_ok, teardown_err = pcall(self.teardown, self)
+    local teardown_ok, teardown_err = pcall(teardown, self)
     pcall(mock_module.restore_all_spies)
     if not teardown_ok then
       err = (err and tostring(err) or "")
@@ -1002,21 +1005,16 @@ local function describe_impl(name, func, skip, only)
     return teardowns
   end
 
-  local setups = collect_setups(context)
-  local teardowns = collect_teardowns(context)
-
-  if #setups > 0 then
-    suite_class.setup = function(self)
-      for _, setup_fn in ipairs(setups) do
-        setup_fn(self)
-      end
+  -- Collected when a test runs: an enclosing block may declare a hook
+  -- after this one.
+  suite_class.setup = function(self)
+    for _, setup_fn in ipairs(collect_setups(context)) do
+      setup_fn(self)
     end
   end
-  if #teardowns > 0 then
-    suite_class.teardown = function(self)
-      for _, teardown_fn in ipairs(teardowns) do
-        teardown_fn(self)
-      end
+  suite_class.teardown = function(self)
+    for _, teardown_fn in ipairs(collect_teardowns(context)) do
+      teardown_fn(self)
     end
   end
 
@@ -1157,6 +1155,16 @@ local function run_suites(suites, filter, logger, before_hooks, after_hooks)
     end
   end
 
+  -- Reports a hook that raised as a suite of one failed test.
+  local function fail_hook(name, message)
+    local suite = TestSuite('global hooks', {{
+      name = name,
+      func = function() error(message, 0) end,
+    }})
+    total_failure_count = total_failure_count + suite:run_tests(logger)
+    total_test_count = total_test_count + 1
+  end
+
   local global_error
   for _, hook in ipairs(before_hooks or {}) do
     local ok, err = pcall(hook)
@@ -1174,18 +1182,16 @@ local function run_suites(suites, filter, logger, before_hooks, after_hooks)
     total_test_count = total_test_count + tests_ran
   end
 
+  if global_error and total_failure_count == 0 then
+    -- No test ran that could fail with it.
+    fail_hook('global_before_all', global_error)
+  end
+
   for _, hook in ipairs(after_hooks or {}) do
     local ok, err = pcall(hook)
     if not ok then
-      -- A suite of one failed test, for the loggers to report.
-      local suite = TestSuite('global hooks', {{
-        name = 'global_after_all',
-        func = function()
-          error('global_after_all failed: ' .. tostring(err), 0)
-        end,
-      }})
-      total_failure_count = total_failure_count + suite:run_tests(logger)
-      total_test_count = total_test_count + 1
+      fail_hook('global_after_all',
+        'global_after_all failed: ' .. tostring(err))
     end
   end
   logger.finale(total_failure_count, total_test_count)

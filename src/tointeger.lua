@@ -21,6 +21,9 @@ function tointeger(value)
   local __tointeger = getmetafield(value, '__tointeger')
   local converted = __tointeger and __tointeger(value)
   if converted then return converted end
+  -- tonumber reads an integer exactly, where math.floor would go through
+  -- a float.
+  if type(value) == 'string' then value = tonumber(value) or value end
   local result = math.floor(value)
   if not (result >= -TWO_63 and result < TWO_63) then
     error(ValueException(

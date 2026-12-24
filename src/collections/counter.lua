@@ -16,12 +16,16 @@ local _ENV, _M = environment.create_module_environment()
 
 -- Whether a table is a sequence of items to count, rather than a map from
 -- items to counts: it has an element 1 and, unless it is an object with
--- fields of its own, no keys but whole numbers.
+-- fields of its own, no keys but whole numbers and the `n` that
+-- table.pack sets.
 local function is_sequence(source)
   if source[1] == nil then return false end
   if compat.raw_getmetatable(source) ~= nil then return true end
-  for k in next, source do
-    if type(k) ~= 'number' or k % 1 ~= 0 then return false end
+  for k, v in next, source do
+    if (type(k) ~= 'number' or k % 1 ~= 0)
+        and not (k == 'n' and v == #source) then
+      return false
+    end
   end
   return true
 end

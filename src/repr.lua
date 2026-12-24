@@ -42,8 +42,8 @@ local function repr_number(value)
 end
 
 -- The tables being represented further up the stack; nil while no
--- table is.
-local in_progress = nil
+-- table is. A __repr may yield, so each coroutine has its own.
+local get_in_progress, set_in_progress = compat.coroutine_variable()
 
 --- Converts a table to its string representation.
 -- @param value The table to represent
@@ -73,7 +73,7 @@ local function repr_table(value)
 end
 
 -- Represents a table, through its __repr if it has one.
-local function repr_object(value)
+local function repr_object(value, in_progress)
   local __repr = core.getmetafield(value, '__repr')
   -- A table inside itself has no constructor that builds it.
   if in_progress[value] then return '{...}' end
@@ -97,12 +97,14 @@ function repr(value)
   elseif type_of_value == 'string' then
     return compat.format('%q', value)
   elseif type_of_value == 'table' then
-    if in_progress then return repr_object(value) end
+    local in_progress = get_in_progress()
+    if in_progress then return repr_object(value, in_progress) end
     -- Only the outermost table is protected, so that an error drops
     -- every mark: Lua limits how deeply pcalls nest.
     in_progress = {}
-    local ok, result = pcall(repr_object, value)
-    in_progress = nil
+    set_in_progress(in_progress)
+    local ok, result = pcall(repr_object, value, in_progress)
+    set_in_progress(nil)
     if not ok then error(result, 0) end
     return result
   else

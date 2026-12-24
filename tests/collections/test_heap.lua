@@ -197,6 +197,20 @@ describe('Heap sources and order', function()
   end)
 end)
 
+describe('Heap equality of many items of one priority', function()
+  it('takes a time proportional to their number', function()
+    local function never() return false end
+    local a, b = Heap{less = never}, Heap{less = never}
+    for i = 1, 5000 do
+      a:push(i)
+      b:push(i)
+    end
+    local start = os.clock()
+    expect(a == b).to.be_true()
+    expect(os.clock() - start < 1).to.be_true()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
