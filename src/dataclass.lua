@@ -72,8 +72,15 @@ function dataclass(name, fields, opts)
   -- Decide whether a single-table argument is keyword-form (i.e.
   -- has any string key matching a declared field) versus a value
   -- that happens to be a table being passed positionally.
+  -- An empty table says nothing either way: it is keyword-form when
+  -- every field has a default, so that `Config{}` takes them all.
+  local all_defaults = true
+  for _, fname in ipairs(field_names) do
+    if not has_defaults[fname] then all_defaults = false end
+  end
   local function looks_like_kwargs(t)
     if type(t) ~= 'table' then return false end
+    if getmetatable(t) == nil and next(t) == nil then return all_defaults end
     for k in compat.pairs(t) do
       if type(k) == 'string' and field_index[k] ~= nil then
         return true

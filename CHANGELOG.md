@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A dataclass whose fields all have defaults takes them when called with
+  `{}`, which it stored in its first field.
 - A checked `method` names the expected and actual types on a mismatch
   and keeps nil results, and the `coroutine.wrap` decorator passes on the
   function's return values.

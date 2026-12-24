@@ -204,6 +204,21 @@ describe('dataclass', function()
   end)
 end)
 
+describe('dataclass called with an empty table', function()
+  it('takes every default', function()
+    local Config = llx.dataclass('Config', {
+      {name = 'a', default = 1}, {name = 'b', default = 2},
+    })
+    expect(Config{}).to.be_equal_to(Config(1, 2))
+  end)
+
+  it('takes it as a value when a field is required', function()
+    local Box = llx.dataclass('Box', {{name = 'items'}})
+    local items = {}
+    expect(rawequal(Box(items).items, items)).to.be_true()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
