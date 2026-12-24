@@ -64,6 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- LuaJIT is recognised by its version string or bytecode signature, so
+  llx loads where the global table answers `{}` for a missing name.
 - `run_unit_tests` honours `describe.skip` and `describe.only`, and `only`
   skips every test not marked, wherever it is. A failing `after_all` is
   reported, todo tests are not counted as passed, and `before_all` does not

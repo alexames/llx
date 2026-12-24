@@ -88,6 +88,9 @@ end
 --   has no debug library;
 --   `hide_jit` (boolean) leaves `jit` out of the globals while
 --   `package.loaded.jit` still holds it, as on LuaJIT;
+--   `hide_jit_module` (boolean) leaves it out of package.loaded too;
+--   `autovivify` (boolean) answers `{}` for a missing global in place of
+--   raising;
 --   `unprotected` (boolean) leaves the lock's metatable without a
 --   `__metatable` field.
 -- @return A table with `globals` (the lock, which `_G` names),
@@ -132,6 +135,7 @@ function M.new(options)
   local metatable = {
     __index = function(_, name)
       local value = backing[name]
+      if value == nil and options.autovivify then return {} end
       if value == nil then
         error('attempting to retrieve undefined variable '
               .. tostring(name), 2)
@@ -150,6 +154,7 @@ function M.new(options)
   -- The host opened these, so they are loaded before any require.
   local loaded = raw_copy(host_modules)
   loaded._G = globals
+  if options.hide_jit_module then loaded.jit = nil end
   local world_package = {
     loaded = loaded,
     preload = {},

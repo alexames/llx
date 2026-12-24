@@ -118,6 +118,10 @@ local WORLDS = {
    options = {sandbox = true}},
   {label = 'in a sandbox without the global jit',
    options = {sandbox = true, hide_jit = true}},
+  {label = 'in a sandbox without any trace of jit',
+   options = {sandbox = true, hide_jit = true, hide_jit_module = true}},
+  {label = 'where a missing global is an empty table',
+   options = {autovivify = true}},
 }
 
 describe('llx.compat under a locked global table', function()
