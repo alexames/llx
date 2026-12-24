@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `HashTable` answers nil for a missing key with the name of a class
+  field, and compares plain-table keys by content rather than by hash.
 - `hash` accepts a table with both `true` and `false` keys, `Heap` has a
   `__hash`, and equal `Counter`s hash alike.
 - A schema's `required` fields are checked whether or not `properties`

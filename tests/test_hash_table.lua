@@ -355,6 +355,42 @@ describe('HashTable', function()
   end)
 end)
 
+describe('HashTable keys', function()
+  local HashTable = llx.HashTable
+
+  it('are absent until set, whatever their name', function()
+    local t = HashTable()
+    for _, key in ipairs{'__name', '__init', 'class', 'to_class', 'x'} do
+      expect(t[key]).to.be_nil()
+    end
+    t.__name = 'value'
+    expect(t.__name).to.be_equal_to('value')
+  end)
+
+  it('do not reach the internal buckets', function()
+    local t = HashTable()
+    t.x = 1
+    expect(t[llx.hash.hash('x')]).to.be_nil()
+  end)
+
+  it('compare plain tables by content', function()
+    local t = HashTable()
+    t[{1, {2}}] = 'nested'
+    expect(t[{1, {2}}]).to.be_equal_to('nested')
+    expect(t[{1, {3}}]).to.be_nil()
+  end)
+
+  it('are not shared with a clone', function()
+    local t = HashTable()
+    t.x = 1
+    local copy = llx.clone(t)
+    copy.x, copy.y = 2, 3
+    expect(t.x).to.be_equal_to(1)
+    expect(t.y).to.be_nil()
+    expect(copy.x).to.be_equal_to(2)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
