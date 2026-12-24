@@ -18,7 +18,7 @@
 ---@field matches_schema fun(schema: llx.Schema, value: any, nothrow?: boolean): boolean, llx.Exception?
 ---@field enum fun(name: string): fun(t: table): table
 ---@field Flag fun(name: string): fun(t: table): table
----@field repr fun(value: any): string|number
+---@field repr fun(value: any): string
 ---@field is_identifier fun(s: any): boolean
 ---@field tointeger fun(value: any): integer?
 ---@field tostringf fun(value: any, style?: table): string

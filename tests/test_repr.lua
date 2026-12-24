@@ -15,19 +15,19 @@ describe('repr', function()
 
   describe('number values', function()
     it('should represent positive integers', function()
-      expect(repr(42)).to.be_equal_to(42)
+      expect(repr(42)).to.be_equal_to('42')
     end)
 
     it('should represent zero', function()
-      expect(repr(0)).to.be_equal_to(0)
+      expect(repr(0)).to.be_equal_to('0')
     end)
 
     it('should represent negative numbers', function()
-      expect(repr(-7)).to.be_equal_to(-7)
+      expect(repr(-7)).to.be_equal_to('-7')
     end)
 
     it('should represent floating point numbers', function()
-      expect(repr(3.14)).to.be_equal_to(3.14)
+      expect(repr(3.14)).to.be_equal_to('3.14')
     end)
   end)
 
@@ -138,7 +138,7 @@ describe('repr of numbers', function()
   end
 
   it('should leave ordinary numbers as they are', function()
-    expect(repr(0.1)).to.be_equal_to(0.1)
+    expect(repr(0.1)).to.be_equal_to('0.1')
     expect(repr({0.1, 2.5, 1e100}))
         .to.be_equal_to('{0.1,2.5,1e+100}')
   end)

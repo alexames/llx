@@ -26,14 +26,14 @@ function is_identifier(s)
          and not reserved_words[s]
 end
 
--- Represents a number so that reading it back gives the same one. The
--- number itself is returned where its usual text already does.
+-- Represents a number so that reading it back gives the same one.
 local function repr_number(value)
   if value ~= value then return '0/0' end
   if value == math.huge then return '1/0' end
   if value == -math.huge then return '-1/0' end
-  if tonumber(tostring(value)) == value then return value end
-  local text = compat.format('%.17g', value)
+  local text = tostring(value)
+  if tonumber(text) == value then return text end
+  text = compat.format('%.17g', value)
   if compat.has_integer_subtype and not string.find(text, '[.e]') then
     -- Keep a whole float from reading back as an integer.
     text = text .. '.0'

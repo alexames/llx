@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `repr` of a number returns a string, as it does for every other value.
+  It returned the number itself.
 - `run_unit_tests` runs the `global_before_all` and `global_after_all`
   hooks, which only `run_tests` ran. One that raises fails the run.
 - Several hooks of one kind in a `describe` block all run, in order. The
