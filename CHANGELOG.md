@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-24
+
 ### Added
 
 - `expect_extend` is exported from `llx.unit` and its test environment.
@@ -26,28 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   what its body or the matching handler returns.
 - `rotate_left` and `rotate_right` on `List` and strings: the named form
   of `<<` and `>>` for Lua versions without those operators.
-- `llx.compat.optional_global(function() return name end)`: a global
-  the host may have left out, or nil, also under a global table that
-  raises on a missing name. `llx.compat.raw_getmetatable` reads a
-  metatable past `__metatable` where the debug library is available.
-- `llx.compat.defining_environment(function() return _ENV end)`: the
-  environment of the chunk that writes it, on every version and
-  without the debug library.
-- Support for Lua 5.1, 5.2 and LuaJIT 2.x alongside 5.3-5.5. The
-  `llx` rock now declares `lua >= 5.1, < 5.6`, and the new
-  `llx-luajit` rockspec ships the same modules against LuaJIT.
-- `llx.compat`: the operations whose spelling differs between Lua
-  versions (`unpack`, `pack`, `load`, `loadfile`, `pairs`, `ipairs`,
-  `len`, `equals`, `format`, the bitwise operations, `floordiv`,
-  `math_type`, `pack_double`, ...), behind one interface. It loads one
-  per-version layer (`llx.compat.lua51`, `.luajit`, `.lua52`,
-  `.lua53`) for the running interpreter.
-- Flag enum methods `union`, `intersection`, `difference` and
-  `symmetric_difference`, the portable spellings of `|`, `&`, `-` and
-  `~`.
-- `tests/test_portability.lua`, which lexes every source and fails when
-  one uses syntax or a library name that an interpreter loading it
-  lacks.
 
 ### Changed
 
@@ -97,24 +77,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a class by its name, and a table inside itself as `{...}`.
 - A traced function that returns nil yields a `TracedValue` holding nil,
   and calling an invocation graph uses the arguments it is given.
-- `llx.strict.lock_global_table` leaves the global table as it is when
-  its metatable already has a `__newindex` or is protected by
-  `__metatable`: the host already decides what a global write does.
-  It no longer swaps a host's `__newindex` while llx loads, and no
-  longer raises on a protected metatable.
-- `llx.compat.load` and `llx.compat.loadfile` are nil where the host
-  left out the loaders they wrap.
-- A decorated class field is keyed by `decorated(name, d1, d2, ...)`
-  (`llx.decorator.decorated`). The `'name' | d1 | d2` operator form is
-  removed: `Decorator` no longer defines `__bor`.
-- Test files end with `os.exit(unit.run_unit_tests() == 0 and 0 or 1)`
-  and declare `local _ENV = unit.create_test_env(_ENV)`, both of which
-  work on Lua 5.1.
-- The tests that need Lua 5.3+ syntax moved to `tests/lua53/`, which
-  `tests/init.lua` loads only on 5.3+.
-- `llx.bytecode` loads its parsers only on Lua 5.3+.
-- Every `Proxy` shares one metatable, and every `NewType` brand and
-  `GenericAlias` shares its comparison metamethods.
 
 ### Removed
 
@@ -299,6 +261,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `__tostring` alike on every version.
 - `namedtuple == plain_table` no longer raises on Lua 5.3+.
 - A `Mock` returns every value it was given, including nils.
+
+## [3.1.1] - 2026-11-10
+
+Everything since 1.0.0, through 2.0.0, 3.0.0 and 3.1.0.
+
+### Added
+
+- `llx.compat.optional_global(function() return name end)`: a global
+  the host may have left out, or nil, also under a global table that
+  raises on a missing name. `llx.compat.debug_library` is the debug
+  library or nil, and `llx.compat.raw_getmetatable` reads a metatable
+  past `__metatable` where the debug library is available.
+- `llx.compat.defining_environment(function() return _ENV end)`: the
+  environment of the chunk that writes it, on every version and
+  without the debug library.
+- Support for Lua 5.1, 5.2 and LuaJIT 2.x alongside 5.3-5.5. The
+  `llx` rock now declares `lua >= 5.1, < 5.6`, and the new
+  `llx-luajit` rockspec ships the same modules against LuaJIT.
+- `llx.compat`: the operations whose spelling differs between Lua
+  versions (`unpack`, `pack`, `load`, `loadfile`, `pairs`, `ipairs`,
+  `len`, `equals`, `format`, the bitwise operations, `floordiv`,
+  `math_type`, `pack_double`, ...), behind one interface. It loads one
+  per-version layer (`llx.compat.lua51`, `.luajit`, `.lua52`,
+  `.lua53`) for the running interpreter.
+- Flag enum methods `union`, `intersection`, `difference` and
+  `symmetric_difference`, the portable spellings of `|`, `&`, `-` and
+  `~`.
+- `tests/test_portability.lua`, which lexes every source and fails when
+  one uses syntax or a library name that an interpreter loading it
+  lacks.
+
+### Changed
+
+- `llx.strict.lock_global_table` leaves the global table as it is when
+  its metatable already has a `__newindex` or is protected by
+  `__metatable`: the host already decides what a global write does.
+  It no longer swaps a host's `__newindex` while llx loads, and no
+  longer raises on a protected metatable.
+- `llx.compat.load` and `llx.compat.loadfile` are nil where the host
+  left out the loaders they wrap.
+- A decorated class field is keyed by `decorated(name, d1, d2, ...)`
+  (`llx.decorator.decorated`). The `'name' | d1 | d2` operator form is
+  removed: `Decorator` no longer defines `__bor`.
+- Test files end with `os.exit(unit.run_unit_tests() == 0 and 0 or 1)`
+  and declare `local _ENV = unit.create_test_env(_ENV)`, both of which
+  work on Lua 5.1.
+- The tests that need Lua 5.3+ syntax moved to `tests/lua53/`, which
+  `tests/init.lua` loads only on 5.3+.
+- `llx.bytecode` loads its parsers only on Lua 5.3+.
+- Every `Proxy` shares one metatable, and every `NewType` brand and
+  `GenericAlias` shares its comparison metamethods.
+
+### Fixed
+
 - `llx.compat` detects LuaJIT where `_G` is a proxy over the globals, as
   a host's locked global table can make it. It read `rawget(_G, 'jit')`,
   which found nothing there, and loaded the Lua 5.1 layer, whose
@@ -1070,5 +1086,7 @@ dependencies.
   yet parse chunks emitted by the final Lua 5.5.0 release (`integer format
   mismatch`). All other modules are fully compatible with Lua 5.4 and 5.5.
 
-[Unreleased]: https://github.com/alexames/llx/compare/v3.1.1...HEAD
+[Unreleased]: https://github.com/alexames/llx/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/alexames/llx/compare/v3.1.1...v4.0.0
+[3.1.1]: https://github.com/alexames/llx/compare/v1.0.0...v3.1.1
 [1.0.0]: https://github.com/alexames/llx/releases/tag/v1.0.0
