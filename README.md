@@ -999,9 +999,9 @@ What a Lua before 5.3 cannot do, llx cannot do there either:
   | `flags.A \| flags.B`      | `flags.A:union(flags.B)`               |
   | `a & b`, `a ~ b` on flags | `a:intersection(b)`, `a:symmetric_difference(b)` |
   | `set_a \| set_b`          | `set_a:union(set_b)`                   |
+  | `list << n`, `str << n`   | `list:rotate_left(n)`, `str:rotate_left(n)`   |
+  | `list >> n`, `str >> n`   | `list:rotate_right(n)`, `str:rotate_right(n)` |
 
-  The `<<`/`>>` rotations of
-  `List` and strings have no named form.
 - **No integer subtype** before 5.3: `1` and `1.0` are the same value, so
   `Integer` accepts `1.0` and `Float` rejects it.
 - **Bitwise operations** (`compat.band` and friends, `llx.operators`,
