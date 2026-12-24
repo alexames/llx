@@ -28,7 +28,7 @@ Counter = class 'Counter' {
       -- and there are no non-integer keys, treat as a sequence.
       local is_sequence = source[1] ~= nil
       if is_sequence then
-        for _, k in ipairs(source) do
+        for _, k in compat.ipairs(source) do
           counts[k] = (counts[k] or 0) + 1
         end
       else

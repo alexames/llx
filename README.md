@@ -1012,7 +1012,11 @@ What a Lua before 5.3 cannot do, llx cannot do there either:
 - **`__len` and `__pairs`** on tables are ignored by Lua 5.1 and by a
   LuaJIT built without `LUAJIT_ENABLE_LUA52COMPAT`: `#deque` and
   `pairs(set)` see the raw table there. `compat.len` and `compat.pairs`
-  honour the metamethods on every version.
+  honour the metamethods on every version, and so does every llx function
+  that takes a sequence (`mathx.mean(tuple)`, `List(tuple)`, ...).
+- **`==` between different types**: Lua 5.1, 5.2 and LuaJIT consult `__eq`
+  only when both operands share it, so `Tuple{1} == {1}` is false there and
+  true from 5.3 on. `compat.equals` gives the 5.3 answer everywhere.
 - **Module environments** on Lua 5.1 and LuaJIT are installed with
   `setfenv`, so `local _ENV, _M = environment.create_module_environment()`
   must be at the top level of the module's chunk, where it always is.

@@ -12,7 +12,7 @@ Set = class 'Set' {
   __init = function(self, values)
     local _values = {}
     rawset(self, '_values', _values)
-    for i=1, values and #values or 0 do
+    for i=1, values and compat.len(values) or 0 do
       local key = values[i]
       _values[key] = true
     end

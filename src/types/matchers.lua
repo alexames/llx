@@ -465,7 +465,7 @@ local function union_type_check(type_list)
     -- failed branch; a successful branch keeps its bindings, as
     -- usual for first-match-wins dispatch. With no active scope
     -- the savepoint is nil and costs nothing.
-    for _, type_checker in ipairs(type_list) do
+    for _, type_checker in compat.ipairs(type_list) do
       local savepoint = save_type_var_bindings()
       if isinstance(value, type_checker) then
         return true
@@ -2030,7 +2030,7 @@ local function literal_type_check(value_list)
     error('Literal: expected a list of allowed values', 2)
   end
   local value_names = {}
-  for i, allowed in ipairs(value_list) do
+  for i, allowed in compat.ipairs(value_list) do
     -- Only equality-comparable scalar values make sense as literals
     -- (the same restriction Python's typing.Literal applies). Tables
     -- are rejected because == on tables is identity (or a custom
@@ -2058,7 +2058,7 @@ local function literal_type_check(value_list)
     values = value_list,
 
     __isinstance = function(self, value)
-      for _, allowed in ipairs(value_list) do
+      for _, allowed in compat.ipairs(value_list) do
         if value == allowed then
           return true
         end

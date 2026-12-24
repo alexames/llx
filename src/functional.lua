@@ -1572,7 +1572,7 @@ function unzip(sequence)
 
   for _, tuple in sequence do
     if lists == nil then
-      width = #tuple
+      width = compat.len(tuple)
       lists = {}
       for i = 1, width do
         lists[i] = List{}

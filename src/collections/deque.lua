@@ -21,7 +21,7 @@ Deque = class 'Deque' {
           self:push_right(v)
         end
       else
-        for i = 1, #iterable do
+        for i = 1, compat.len(iterable) do
           self:push_right(iterable[i])
         end
       end

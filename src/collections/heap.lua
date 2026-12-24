@@ -27,7 +27,7 @@ Heap = class 'Heap' {
     rawset(self, '_data', {})
     rawset(self, '_less', opts.less or default_less)
     local data = self._data
-    for i = 1, #opts do
+    for i = 1, compat.len(opts) do
       data[i] = opts[i]
     end
     -- Heapify: sift down from the last non-leaf to the root.
@@ -162,7 +162,7 @@ function nlargest(sequence, n)
   -- Maintain a min-heap of size n; the root is the smallest of
   -- the largest n seen so far.
   local heap = Heap{}
-  for i = 1, #sequence do
+  for i = 1, compat.len(sequence) do
     local v = sequence[i]
     if compat.len(heap) < n then
       heap:push(v)
@@ -186,7 +186,7 @@ end
 function nsmallest(sequence, n)
   if n <= 0 then return {} end
   local heap = Heap{less = function(a, b) return a > b end}
-  for i = 1, #sequence do
+  for i = 1, compat.len(sequence) do
     local v = sequence[i]
     if compat.len(heap) < n then
       heap:push(v)

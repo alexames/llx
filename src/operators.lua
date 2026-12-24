@@ -82,7 +82,7 @@ end
 
 -- the length (#) operation.
 function len(a)
-  return #a
+  return compat.len(a)
 end
 
 -- the equal (==) operation.

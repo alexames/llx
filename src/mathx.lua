@@ -64,7 +64,7 @@ end
 -- @return The arithmetic mean
 -- @usage mean({1, 2, 3, 4, 5})  -- returns 3
 function mean(sequence)
-  local n = #sequence
+  local n = compat.len(sequence)
   assert(n > 0, 'mean: sequence must be non-empty')
   local sum = 0
   for i = 1, n do
@@ -79,9 +79,9 @@ end
 -- @return The median value
 -- @usage median({3, 1, 2})  -- returns 2
 function median(sequence)
-  assert(#sequence > 0, 'median: sequence must be non-empty')
+  assert(compat.len(sequence) > 0, 'median: sequence must be non-empty')
   local sorted = {}
-  for i = 1, #sequence do
+  for i = 1, compat.len(sequence) do
     sorted[i] = sequence[i]
   end
   table.sort(sorted)
@@ -164,10 +164,10 @@ end
 -- @param sequence A table of values
 -- @return The mode
 function mode(sequence)
-  assert(#sequence > 0, 'mode: sequence must be non-empty')
+  assert(compat.len(sequence) > 0, 'mode: sequence must be non-empty')
   local counts = {}
   local order = {}
-  for i = 1, #sequence do
+  for i = 1, compat.len(sequence) do
     local v = sequence[i]
     if counts[v] == nil then
       counts[v] = 0
@@ -191,7 +191,7 @@ end
 -- @param sequence A table of numbers
 -- @return The sample variance
 function variance(sequence)
-  local n = #sequence
+  local n = compat.len(sequence)
   assert(n >= 2, 'variance: sequence must have at least 2 elements')
   local m = mean(sequence)
   local sum_sq = 0
@@ -206,7 +206,7 @@ end
 -- @param sequence A table of numbers
 -- @return The population variance
 function pvariance(sequence)
-  local n = #sequence
+  local n = compat.len(sequence)
   assert(n > 0, 'pvariance: sequence must be non-empty')
   local m = mean(sequence)
   local sum_sq = 0
@@ -272,7 +272,7 @@ end
 -- @param sequence A table of positive numbers
 -- @return The harmonic mean
 function harmonic_mean(sequence)
-  local n = #sequence
+  local n = compat.len(sequence)
   assert(n > 0, 'harmonic_mean: sequence must be non-empty')
   local sum_recip = 0
   for i = 1, n do
@@ -286,7 +286,7 @@ end
 -- @param sequence A table of positive numbers
 -- @return The geometric mean
 function geometric_mean(sequence)
-  local n = #sequence
+  local n = compat.len(sequence)
   assert(n > 0, 'geometric_mean: sequence must be non-empty')
   local sum_log = 0
   for i = 1, n do
@@ -301,10 +301,10 @@ end
 -- @param q The quantile (0 = min, 0.5 = median, 1 = max)
 -- @return The interpolated quantile value
 function quantile(sequence, q)
-  assert(#sequence > 0, 'quantile: sequence must be non-empty')
+  assert(compat.len(sequence) > 0, 'quantile: sequence must be non-empty')
   assert(q >= 0 and q <= 1, 'quantile: q must be in [0, 1]')
   local sorted = {}
-  for i = 1, #sequence do
+  for i = 1, compat.len(sequence) do
     sorted[i] = sequence[i]
   end
   table.sort(sorted)

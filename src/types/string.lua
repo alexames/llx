@@ -59,7 +59,7 @@ end
 
 function String:join(t)
   local parts = {}
-  for i = 1, #t do
+  for i = 1, compat.len(t) do
     parts[i] = tostring(t[i])
   end
   return table.concat(parts, self)

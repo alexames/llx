@@ -124,7 +124,7 @@ local function format_impl(value, opts, depth, visited, indent_str, available)
 
   -- Collect entries: sequence portion in order, then sorted rest.
   local entries = {}
-  local n = #value
+  local n = compat.len(value)
   for i = 1, n do
     entries[#entries + 1] = {key = i, value = value[i], is_seq = true}
   end

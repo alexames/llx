@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   numbering. The `lua54` reader decodes `OP_NEWTABLE`, `OP_SETLIST` and
   `OP_TFORLOOP` operands correctly, and both readers fill in boolean
   constants, which were left nil.
+- Functions and constructors that take a sequence honour `__len` and
+  `__index` on Lua 5.1, 5.2 and LuaJIT, where `List(tuple)`,
+  `mathx.mean(tuple)` and others saw an empty table.
 - `hash` accepts whole floats beyond the 64-bit integer range on Lua
   5.3+, where it raised, and the 32-bit layers reduce operands modulo
   2^32 before calling `bit32` or `bit`.

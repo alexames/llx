@@ -23,7 +23,7 @@ end
 local function repr_table(value)
   local parts = {}
   local lower_range = 1
-  local upper_range = #value
+  local upper_range = compat.len(value)
   for i=lower_range, upper_range do
     parts[#parts + 1] = repr(value[i])
   end
