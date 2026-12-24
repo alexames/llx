@@ -77,6 +77,28 @@ describe('bytecode reader (lua55)', function()
     local proto, meta = bcode.read_bytes(bytes)
     expect(proto.flag & 1).to.be_equal_to(1)
   end)
+  it('reads line info that needs absolute entries, and what follows',
+    function()
+      -- An absolute entry is written at least every 128 instructions.
+      local source = 'local first = 1\n' .. ('x = first\n'):rep(300)
+          .. 'return function() return "tail" end'
+      local proto = bcode.read_bytes(string.dump(assert(load(source))))
+      expect(proto.sizeabslineinfo).to.be_greater_than(0)
+      expect(proto.abslineinfo[1].line).to.be_greater_than(1)
+      expect(proto.locvars[1].varname).to.be_equal_to('first')
+      expect(proto.upvalues[1].name).to.be_equal_to('_ENV')
+    end)
+
+  it('decodes instructions with this version\'s opcode names', function()
+    local proto, meta = bcode.read_bytes(string.dump(function(a)
+      return a >> 3
+    end))
+    local text = {}
+    for i, instruction in ipairs(proto.code) do
+      text[i] = tostring(instruction)
+    end
+    expect(table.concat(text, '\n')).to.contain('OP_SHRI')
+  end)
 end)
 
 if llx.main_file() then

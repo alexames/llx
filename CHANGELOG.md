@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `llx.bytecode.lua55` reads chunks from the Lua 5.5.0 release: its
+  header, string sizes, integer constants, absolute line info and opcode
+  numbering. The `lua54` reader decodes `OP_NEWTABLE`, `OP_SETLIST` and
+  `OP_TFORLOOP` operands correctly, and both readers fill in boolean
+  constants, which were left nil.
 - `llx.compat` detects LuaJIT where `_G` is a proxy over the globals, as
   a host's locked global table can make it. It read `rawget(_G, 'jit')`,
   which found nothing there, and loaded the Lua 5.1 layer, whose

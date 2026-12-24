@@ -27,40 +27,47 @@ describe('bytecode opcodes (lua55)', function()
       expect(opcodes[34].name).to.be_equal_to('OP_ADD')
     end)
 
-    it('should return OP_EXTRAARG for index 82', function()
-      expect(opcodes[82].name).to.be_equal_to('OP_EXTRAARG')
+    it('should return OP_EXTRAARG for index 84', function()
+      expect(opcodes[84].name).to.be_equal_to('OP_EXTRAARG')
     end)
   end)
 
-  describe('opcodes match 5.4', function()
+  describe('opcodes renumbered since 5.4', function()
     it('OP_RETURN0 should be 71', function()
       expect(opcodes.OP_RETURN0.value).to.be_equal_to(71)
     end)
 
-    it('OP_VARARGPREP should be 81', function()
-      expect(opcodes.OP_VARARGPREP.value).to.be_equal_to(81)
+    it('should put OP_SHLI before OP_SHRI', function()
+      expect(opcodes.OP_SHLI.value).to.be_equal_to(32)
+      expect(opcodes.OP_SHRI.value).to.be_equal_to(33)
+    end)
+
+    it('should put the new opcodes before OP_VARARGPREP', function()
+      expect(opcodes.OP_GETVARG.value).to.be_equal_to(81)
+      expect(opcodes.OP_ERRNNIL.value).to.be_equal_to(82)
+      expect(opcodes.OP_VARARGPREP.value).to.be_equal_to(83)
     end)
   end)
 
   describe('OP_EXTRAARG is last opcode', function()
-    it('should have value 82', function()
-      expect(opcodes.OP_EXTRAARG.value).to.be_equal_to(82)
+    it('should have value 84', function()
+      expect(opcodes.OP_EXTRAARG.value).to.be_equal_to(84)
     end)
 
-    it('should have no opcode at index 83', function()
-      expect(opcodes[83]).to.be_nil()
+    it('should have no opcode at index 85', function()
+      expect(opcodes[85]).to.be_nil()
     end)
   end)
 
   describe('total number of opcodes', function()
-    it('should have 83 opcodes (0 through 82)', function()
+    it('should have 85 opcodes (0 through 84)', function()
       local count = 0
-      for i = 0, 82 do
+      for i = 0, 84 do
         if opcodes[i] ~= nil then
           count = count + 1
         end
       end
-      expect(count).to.be_equal_to(83)
+      expect(count).to.be_equal_to(85)
     end)
   end)
 end)
