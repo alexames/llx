@@ -317,6 +317,55 @@ describe('hash of equal values', function()
   end)
 end)
 
+
+describe('hash of a value holding itself', function()
+  it('is the same wherever equal values close the cycle', function()
+    local a = {n = 1}
+    a.next = a
+    local unrolled = {n = 1, next = a}
+    expect(llx.Table.deep_equal(a, unrolled)).to.be_true()
+    expect(hash.hash(a)).to.be_a('number')
+    expect(hash.hash(unrolled)).to.be_equal_to(hash.hash(a))
+  end)
+
+  it('still tells different values apart', function()
+    local a, b = {n = 1}, {n = 2}
+    a.next, b.next = a, b
+    expect(hash.hash(a)).to_not.be_equal_to(hash.hash(b))
+  end)
+
+  it('follows cycles through __hash', function()
+    local list = llx.List{1}
+    list:insert(list)
+    expect(hash.hash(list)).to.be_a('number')
+  end)
+
+  it('does not take a repeated table for a cycle', function()
+    local leaf = {1, {2, {3}}}
+    expect(hash.hash({leaf, leaf}))
+      .to.be_equal_to(hash.hash({{1, {2, {3}}}, {1, {2, {3}}}}))
+    expect(hash.hash({leaf, leaf}))
+      .to_not.be_equal_to(hash.hash({leaf, {1, {2, {4}}}}))
+  end)
+
+  it('works after a hash that raised', function()
+    local before = hash.hash({{1}})
+    expect(function() hash.hash({{print}}) end).to.throw()
+    expect(hash.hash({{1}})).to.be_equal_to(before)
+  end)
+end)
+
+describe('hash of cdata', function()
+  local compat = require 'llx.compat'
+
+  it('hashes a 64-bit integer as the equal number', function()
+    local one = compat.load('return 1LL')()
+    expect(hash.hash(one)).to.be_equal_to(hash.hash(1))
+    local struct = require('ffi').new('struct { int x; }')
+    expect(function() hash.hash(struct) end).to.throw()
+  end, not compat.luajit)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

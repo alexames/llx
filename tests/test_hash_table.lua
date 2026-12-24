@@ -391,6 +391,38 @@ describe('HashTable keys', function()
   end)
 end)
 
+
+describe('HashTable traversal', function()
+  local Colliding = llx.class 'Colliding' {
+    __init = function(self, n) self.n = n end,
+    __hash = function(self, result) return 7 end,
+  }
+
+  it('visits every colliding entry while removing them', function()
+    local t = HashTable()
+    for i = 1, 4 do t[Colliding(i)] = i end
+    local visited = 0
+    for k in compat.pairs(t) do
+      visited = visited + 1
+      t[k] = nil
+    end
+    expect(visited).to.be_equal_to(4)
+    expect((compat.pairs(t)())).to.be_nil()
+  end)
+
+  it('skips an entry removed before it is reached', function()
+    local t = HashTable()
+    local first, second = Colliding(1), Colliding(2)
+    t[first], t[second] = 1, 2
+    local visited = 0
+    for k in compat.pairs(t) do
+      visited = visited + 1
+      t[rawequal(k, first) and second or first] = nil
+    end
+    expect(visited).to.be_equal_to(1)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

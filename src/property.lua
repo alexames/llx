@@ -10,22 +10,26 @@ local _ENV, _M = environment.create_module_environment()
 local class = class_module.class
 local Decorator = decorator.Decorator
 
---- Finds a property on a class or the nearest ancestor that has it.
+--- Finds a property on a class or the nearest ancestor that has it. A
+-- class that defines the name as a plain field hides the properties
+-- behind it.
 -- @param class_table The class to search
 -- @param k The property's name
 -- @return The property's table of `get` and `set`, or nil
-local function find_property(class_table, k)
+-- @return Whether a plain field ended the search
+function find_property(class_table, k)
   -- `__metafields` holds only what the class itself defines, where
   -- reading `__properties` directly would answer an ancestor's.
   local metafields = class_table.__metafields
-  if metafields == nil then return nil end
+  if metafields == nil then return nil, class_table[k] ~= nil end
   local properties = metafields.__properties
-  if properties and properties[k] ~= nil then return properties[k] end
+  if properties and properties[k] ~= nil then return properties[k], false end
+  if class_table.__own_field(k) ~= nil then return nil, true end
   for _, base in ipairs(class_table.__superclasses) do
-    local property = find_property(base, k)
-    if property ~= nil then return property end
+    local property, hidden = find_property(base, k)
+    if property ~= nil or hidden then return property, hidden end
   end
-  return nil
+  return nil, false
 end
 
 --- Treat a getter/setter pair on a table as a field.

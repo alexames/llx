@@ -48,6 +48,13 @@ function M.rshift(a, n)
   return unsigned(bit.rshift(a % TWO_32, n))
 end
 
+--- Compares two values as Lua 5.3+ does; `==` itself compares cdata,
+-- such as the 64-bit integers `1LL` and `1ULL`.
+function M.equals(a, b)
+  if type(a) == 'cdata' or type(b) == 'cdata' then return a == b end
+  return lua51.equals(a, b)
+end
+
 --- The number of fixed parameters a function declares and whether it
 -- is variadic, which LuaJIT's debug.getinfo(f, 'u') reports as Lua
 -- 5.2's does. Raises where the host left debug.getinfo out.

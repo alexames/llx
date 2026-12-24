@@ -20,13 +20,18 @@
 --   config:serialize() / :deserialize(data) / :reset()
 
 local compat = require 'llx.compat'
+local core = require 'llx.core'
 local environment = require 'llx.environment'
+local list = require 'llx.types.list'
 local schema_module = require 'llx.schema'
+local table_module = require 'llx.types.table'
 
 local _ENV, _M = environment.create_module_environment()
 
 local Schema = schema_module.Schema
 local matches_schema = schema_module.matches_schema
+local List = list.List
+local Table = table_module.Table
 
 local function ensure_schema(value, name)
   assert(type(value) == 'table',
@@ -42,6 +47,25 @@ local function ensure_schema(value, name)
   return value
 end
 
+-- Copies a default so that changing a field's value in place leaves the
+-- declared default alone. Tables, Lists and collections are copied; any
+-- other object, such as an enum value, is shared.
+local function copy_default(value, copies)
+  if type(value) ~= 'table' then return value end
+  copies = copies or {}
+  if copies[value] then return copies[value] end
+  local metatable = compat.raw_getmetatable(value)
+  if metatable == nil or getmetatable(value) == List
+      or core.getmetafield(value, '__index') == Table then
+    local copy = {}
+    copies[value] = copy
+    for k, v in next, value do copy[k] = copy_default(v, copies) end
+    return setmetatable(copy, metatable)
+  end
+  if core.getmetafield(value, '__clone') then return core.clone(value) end
+  return value
+end
+
 local function build_field(name, schema)
   local default = schema.default
   if default ~= nil then
@@ -51,7 +75,7 @@ local function build_field(name, schema)
   return {
     name = name,
     schema = schema,
-    value = default,
+    value = copy_default(default),
   }
 end
 
@@ -98,8 +122,8 @@ local function make_config(title, fields_by_name)
   function methods:reset()
     for _, field in compat.pairs(fields_by_name) do
       local previous = field.value
-      if previous ~= field.schema.default then
-        field.value = field.schema.default
+      if not Table.deep_equal(previous, field.schema.default) then
+        field.value = copy_default(field.schema.default)
         notify(observers_by_field, global_observers,
                field.name, field.value, previous)
       end
@@ -149,6 +173,13 @@ local function make_config(title, fields_by_name)
   --- Returns the title supplied at declaration.
   function methods:title()
     return title
+  end
+
+  for name in compat.pairs(fields_by_name) do
+    assert(methods[name] == nil,
+           compat.format(
+               "Config '%s' field '%s' has the name of a method",
+               title, name))
   end
 
   local proxy_metatable = {

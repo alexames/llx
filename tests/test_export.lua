@@ -234,6 +234,48 @@ describe('export.Config', function()
   end)
 end)
 
+
+describe('Config fields', function()
+  it('cannot have the name of a method', function()
+    for _, name in ipairs{'title', 'reset', 'fields'} do
+      local ok, err = pcall(function()
+        return Config 'Bad' { [name] = { type = String } }
+      end)
+      expect(ok).to.be_false()
+      expect(err).to.contain('name of a method')
+    end
+  end)
+
+  it('reset undoes changes made inside a value', function()
+    local Color = llx.enum 'Color' {'Red', 'Green'}
+    local cfg = Config 'Tables' {
+      plain = { type = llx.Table, default = {1, {2}} },
+      list = { type = llx.List, default = llx.List{1} },
+      set = { type = llx.Set, default = llx.Set{1} },
+      color = { type = llx.Table, default = Color.Red },
+    }
+    expect(rawequal(cfg.color, Color.Red)).to.be_true()
+    cfg.plain[2][1] = 'changed'
+    cfg.list:insert(2)
+    cfg.set:insert(2)
+    cfg:reset()
+    expect(cfg.plain[2][1]).to.be_equal_to(2)
+    expect(cfg.list).to.be_equal_to(llx.List{1})
+    expect(cfg.set).to.be_equal_to(llx.Set{1})
+    expect(#cfg.list).to.be_equal_to(1)
+  end)
+
+  it('reset leaves an unchanged table alone', function()
+    local cfg = Config 'Tables' {
+      plain = { type = llx.Table, default = {1, {2}} },
+    }
+    local fired = false
+    cfg:on_change(function() fired = true end)
+    cfg:reset()
+    expect(fired).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

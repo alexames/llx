@@ -347,6 +347,79 @@ describe('property inheritance', function()
   end)
 end)
 
+
+describe('properties of several bases', function()
+  local function make_property(name)
+    return {
+      get = function(self) return rawget(self, '_' .. name) or name end,
+      set = function(self, v) rawset(self, '_' .. name, v) end,
+    }
+  end
+
+  local A = class 'A' {
+    [decorated('p', property)] = make_property('p'),
+    shared = 'A',
+  }
+  local B = class 'B' {
+    [decorated('q', property)] = make_property('q'),
+    [decorated('shared', property)] = make_property('shared'),
+  }
+
+  it('are all readable and writable', function()
+    local C = class 'C' : extends(A, B) {}
+    for _, D in ipairs{C, class 'Leaf' : extends(C) {}} do
+      local d = D()
+      expect(d.p .. d.q).to.be_equal_to('pq')
+      d.p, d.q = 1, 2
+      expect(rawget(d, 'q')).to.be_nil()
+      expect(rawget(d, '_p')).to.be_equal_to(1)
+      expect(rawget(d, '_q')).to.be_equal_to(2)
+      expect(d.q).to.be_equal_to(2)
+    end
+  end)
+
+  it('are found in base order', function()
+    local C = class 'C' : extends(A, B) {}
+    local WithOwn = class 'WithOwn' : extends(A, B) {
+      [decorated('own', property)] = make_property('own'),
+    }
+    expect(C().shared).to.be_equal_to('A')
+    expect(WithOwn().shared).to.be_equal_to('A')
+  end)
+
+  it('are written past a custom __newindex of an earlier base', function()
+    local written = {}
+    local Custom = class 'Custom' {
+      __newindex = function(self, k, v) written[k] = v end,
+    }
+    local d = (class 'D' : extends(Custom, B) {})()
+    d.q, d.other = 1, 2
+    expect(d._q).to.be_equal_to(1)
+    expect(written.q).to.be_nil()
+    expect(written.other).to.be_equal_to(2)
+  end)
+end)
+
+describe('a plain field over an inherited property', function()
+  it('wins whether or not the class declares properties', function()
+    local Base = class 'Base' {
+      [decorated('w', property)] = {get = function() return 'base' end},
+    }
+    local Plain = class 'Plain' : extends(Base) { w = 'derived' }
+    local Mixed = class 'Mixed' : extends(Base) {
+      w = 'derived',
+      [decorated('h', property)] = {get = function() return 'h' end},
+    }
+    local Leaf = class 'Leaf' : extends(Mixed) {
+      [decorated('i', property)] = {get = function() return 'i' end},
+    }
+    expect(Plain().w).to.be_equal_to('derived')
+    expect(Mixed().w).to.be_equal_to('derived')
+    expect(Mixed().h).to.be_equal_to('h')
+    expect(Leaf().w).to.be_equal_to('derived')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -28,6 +28,12 @@ proxy_metatable = compat.add_integer_operator_metamethods({
   __unm      = function(a)       return -tovalue(a)              end;
   __concat   = function(a, b)    return tovalue(a) .. tovalue(b) end;
   __len      = function(t)       return compat.len(tovalue(t))            end;
+  __pairs    = function(t)
+    local value = tovalue(t)
+    if type(value) == 'table' then return compat.pairs(value) end
+    -- Only a table has entries; hash and truthy read the proxy itself.
+    return next, t, nil
+  end;
   __eq       = function(a, b)    return tovalue(a) == tovalue(b) end;
   __lt       = function(a, b)    return tovalue(a) <  tovalue(b) end;
   __le       = function(a, b)    return tovalue(a) <= tovalue(b) end;

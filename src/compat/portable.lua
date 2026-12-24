@@ -109,6 +109,12 @@ M.raw_getmetatable = debug_getmetatable or function(value)
   return shown_metatables[shown] or shown
 end
 
+--- Whether a __call metamethod may itself be a table with a __call, as
+-- Lua 5.4+ allows.
+M.call_metamethods_chain = pcall(setmetatable({}, {
+  __call = setmetatable({}, {__call = function() end}),
+}))
+
 -- Builds a bitwise operator that works four bits at a time from a
 -- 16 x 16 table of nibble results, so a 32-bit operation takes eight
 -- table lookups rather than thirty-two bit tests.
@@ -314,6 +320,29 @@ end
 -- @return An iterator function, the list, and 0.
 function M.ipairs(list)
   return index_next, list, 0
+end
+
+--- Formats values of which one holds a '\0', for a string.format whose
+-- `%s` cuts a short string there, as Lua 5.1's and 5.2's does.
+-- @param format A string.format format string.
+-- @param values The values to format, with their count in field `n`.
+-- @return The formatted string, or nil when no value holds a '\0'.
+function M.format_zeros(format, values)
+  local has_zero = false
+  for i = 1, values.n do
+    if type(values[i]) == 'string' and values[i]:find('\0', 1, true) then
+      has_zero = true
+    end
+  end
+  if not has_zero then return nil end
+  local index = 0
+  return (format:gsub('%%[^%a%%]*[%a%%]', function(directive)
+    if directive == '%%' then return '%' end
+    index = index + 1
+    if index > values.n then return string.format(directive) end
+    if directive == '%s' then return tostring(values[index]) end
+    return string.format(directive, values[index])
+  end))
 end
 
 --- The subtype of a number, as math.type reports it on Lua 5.3+.

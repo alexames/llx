@@ -90,6 +90,22 @@ describe('tointeger', function()
   end)
 end)
 
+
+describe('tointeger out of range', function()
+  it('should raise rather than return a float', function()
+    for _, value in ipairs{1e300, -1e300, 1 / 0, -1 / 0, 0 / 0, 2 ^ 63} do
+      local ok, err = pcall(tointeger, value)
+      expect(ok).to.be_false()
+      expect(llx.isinstance(err, llx.exceptions.ValueException))
+        .to.be_true()
+    end
+  end)
+
+  it('should accept the smallest integer', function()
+    expect(tointeger(-2 ^ 63)).to.be_equal_to(-2 ^ 63)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

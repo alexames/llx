@@ -547,6 +547,16 @@ describe('environment', function()
   end)
 end)
 
+
+describe('environment.has on a protected metatable', function()
+  it('should answer false', function()
+    for _, shown in ipairs{false, true, 'locked'} do
+      local value = setmetatable({}, {__metatable = shown})
+      expect(environment.has(value, 'x')).to.be_false()
+    end
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

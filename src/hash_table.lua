@@ -68,7 +68,8 @@ HashTable = class 'HashTable' {
       if bucket then
         for i = 1, #bucket do
           if _keys_equal(bucket[i].key, k) then
-            table.remove(bucket, i)
+            -- Marks it for a traversal that has yet to reach it.
+            table.remove(bucket, i).value = nil
             if #bucket == 0 then
               buckets[hashed_key] = nil
             end
@@ -96,24 +97,23 @@ HashTable = class 'HashTable' {
   __pairs = function(self)
     local buckets = rawget(self, BUCKETS)
     local hashed_key = nil
-    local bucket_index = 0
+    -- The current bucket's entries, copied so that removing one while
+    -- iterating does not shift the ones after it.
+    local entries = {}
+    local entry_index = 0
     return function()
       while true do
-        if hashed_key ~= nil then
-          local buckets = rawget(self, BUCKETS)
-    local bucket = buckets[hashed_key]
-          if bucket then
-            bucket_index = bucket_index + 1
-            if bucket_index <= #bucket then
-              local entry = bucket[bucket_index]
-              return entry.key, entry.value
-            end
-          end
-        end
-        hashed_key = next(buckets, hashed_key)
-        bucket_index = 0
-        if hashed_key == nil then
-          return nil
+        entry_index = entry_index + 1
+        local entry = entries[entry_index]
+        if entry == nil then
+          local bucket
+          hashed_key, bucket = next(buckets, hashed_key)
+          if hashed_key == nil then return nil end
+          entries = {}
+          for i = 1, #bucket do entries[i] = bucket[i] end
+          entry_index = 0
+        elseif entry.value ~= nil then
+          return entry.key, entry.value
         end
       end
     end

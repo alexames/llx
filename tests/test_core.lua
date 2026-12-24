@@ -535,6 +535,32 @@ describe('core helper edge cases', function()
   end)
 end)
 
+
+describe('collect of single values', function()
+  it('should take what ivalues and values yield', function()
+    expect(llx.collect(llx.ivalues{10, 20}))
+      .to.be_equal_to(llx.List{10, 20})
+    expect(llx.collect(llx.values{10, false, 20}))
+      .to.be_equal_to(llx.List{10, false, 20})
+  end)
+
+  it('should take the second of two values', function()
+    expect(llx.collect(llx.functional.range(10, 12)))
+      .to.be_equal_to(llx.List{10, 11})
+  end)
+end)
+
+describe('is_callable of a chain of __call', function()
+  it('should answer what calling it does', function()
+    local inner = setmetatable({}, {__call = function() end})
+    local outer = setmetatable({}, {__call = inner})
+    expect(core.is_callable(outer)).to.be_equal_to((pcall(outer)))
+    local endless = {}
+    endless.__call = setmetatable({}, endless)
+    expect(core.is_callable(endless.__call)).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

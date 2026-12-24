@@ -11,10 +11,12 @@ local compat = require 'llx.compat'
 local class_module = require 'llx.class'
 local environment = require 'llx.environment'
 local exceptions = require 'llx.exceptions'
+local isinstance_module = require 'llx.isinstance'
 
 local _ENV, _M = environment.create_module_environment()
 
 local class = class_module.class
+local isinstance = isinstance_module.isinstance
 
 --- Creates a new namedtuple class.
 -- @param name The class name (string).
@@ -28,16 +30,18 @@ function namedtuple(name, fields)
   if type(fields) ~= 'table' then
     error('namedtuple: fields must be a table of strings', 2)
   end
-  local n_fields = #fields
+  local n_fields = compat.len(fields)
+  local field_names = {}
   -- Map name -> position for O(1) named-field lookup.
   local field_index = {}
-  for i, fname in ipairs(fields) do
+  for i, fname in compat.ipairs(fields) do
     if type(fname) ~= 'string' then
       error('namedtuple: field names must be strings', 2)
     end
     if field_index[fname] then
       error('namedtuple: duplicate field name "' .. fname .. '"', 2)
     end
+    field_names[i] = fname
     field_index[fname] = i
   end
 
@@ -89,13 +93,20 @@ function namedtuple(name, fields)
 
     __len = function() return n_fields end,
 
+    -- Yields position, value, as for a plain list.
+    __pairs = function(self)
+      local values = self.__values
+      return function(_, k) return next(values, k) end, nil, nil
+    end,
+
     __eq = function(self, other)
-      if compat.len(self) ~= compat.len(other) then return false end
+      -- Lua 5.3+ also calls this when only one operand is a cls.
+      if not (isinstance(self, cls) and isinstance(other, cls)) then
+        return false
+      end
       local sv, ov = self.__values, other.__values
-      -- Lua 5.3+ also calls this for a plain table with n_fields entries.
-      if sv == nil or ov == nil then return false end
       for i = 1, n_fields do
-        if sv[i] ~= ov[i] then return false end
+        if not compat.equals(sv[i], ov[i]) then return false end
       end
       return true
     end,
@@ -114,7 +125,7 @@ function namedtuple(name, fields)
       local parts = {}
       local v = self.__values
       for i = 1, n_fields do
-        parts[i] = fields[i] .. '=' .. tostring(v[i])
+        parts[i] = field_names[i] .. '=' .. tostring(v[i])
       end
       return name .. '(' .. table.concat(parts, ', ') .. ')'
     end,
@@ -122,7 +133,7 @@ function namedtuple(name, fields)
     -- Returns the field names in order for introspection.
     fields = function(self)
       local copy = {}
-      for i = 1, n_fields do copy[i] = fields[i] end
+      for i = 1, n_fields do copy[i] = field_names[i] end
       return copy
     end,
 
@@ -131,7 +142,7 @@ function namedtuple(name, fields)
       local t = {}
       local v = self.__values
       for i = 1, n_fields do
-        t[fields[i]] = v[i]
+        t[field_names[i]] = v[i]
       end
       return t
     end,

@@ -444,6 +444,24 @@ describe('Proxy of awkward values', function()
   end)
 end)
 
+
+describe('Proxy iteration', function()
+  it('presents the entries of the wrapped table', function()
+    local list = {10, 20}
+    local seen = {}
+    for k, v in compat.pairs(Proxy(list)) do seen[k] = v end
+    expect(llx.Table.deep_equal(seen, {10, 20})).to.be_true()
+    local hash = llx.hash.hash
+    expect(hash(Proxy(list))).to.be_equal_to(hash(list))
+  end)
+
+  it('keeps proxies of other values hashable', function()
+    local hash = llx.hash.hash
+    expect(hash(Proxy(5))).to.be_equal_to(hash(Proxy(5)))
+    expect(hash(Proxy(5))).to_not.be_equal_to(hash(Proxy(6)))
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

@@ -452,6 +452,15 @@ describe('enum.Flag', function()
   end)
 end)
 
+
+describe('Flag names', function()
+  it('should leave out an enum name holding a dot', function()
+    local F = llx.Flag 'ns.F' { R = 1, W = 2 }
+    expect(F.R.name).to.be_equal_to('R')
+    expect(F.R:union(F.W).name).to.be_equal_to('R|W')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

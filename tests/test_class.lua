@@ -929,6 +929,41 @@ describe('class definitions', function()
   end)
 end)
 
+
+describe('multiple inheritance', function()
+  it('keeps every base when extends is chained', function()
+    local A = class 'A' { a = 1 }
+    local B = class 'B' { b = 2 }
+    local C = class 'C' : extends(A) : extends(B) {}
+    expect(C().a).to.be_equal_to(1)
+    expect(C().b).to.be_equal_to(2)
+    expect(llx.isinstance(C(), A)).to.be_true()
+    expect(llx.isinstance(C(), B)).to.be_true()
+  end)
+
+  it('resolves in base order past a customized __index', function()
+    local A = class 'A' { name = function() return 'A' end }
+    local B = class 'B' { name = function() return 'B' end }
+    B.__index = function(self, k)
+      return B.__defaultindex(self, k) or 'B ' .. tostring(k)
+    end
+    local C = class 'C' : extends(A, B) {}
+    local Leaf = class 'Leaf' : extends(C) {}
+    expect(C():name()).to.be_equal_to('A')
+    expect(C().other).to.be_equal_to('B other')
+    expect(Leaf():name()).to.be_equal_to('A')
+    expect(Leaf().other).to.be_equal_to('B other')
+  end)
+
+  it('reads a base that is not a class', function()
+    local mixin = { mixed = 'in' }
+    local B = class 'B' { __index = { b = 'b' } }
+    local C = class 'C' : extends(mixin, B) {}
+    expect(C().mixed).to.be_equal_to('in')
+    expect(C().b).to.be_equal_to('b')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
