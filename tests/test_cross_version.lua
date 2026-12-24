@@ -80,6 +80,11 @@ describe('behaviour shared by every Lua version', function()
     expect(('a.b'):replace('.', '%0')).to.be_equal_to('a%0b')
   end)
 
+  it('does not wrap large factorials around', function()
+    expect(llx.mathx.factorial(20)).to.be_equal_to(2432902008176640000)
+    expect(llx.mathx.factorial(21)).to.be_greater_than(5.1e19)
+  end)
+
 end)
 
 if llx.main_file() then

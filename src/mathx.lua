@@ -116,11 +116,14 @@ function lcm(a, b)
 end
 
 --- Computes the factorial of a non-negative integer.
+-- Exact up to 20!; beyond that the product exceeds a 64-bit integer and
+-- is returned as a float on every version.
 -- @param n A non-negative integer
 -- @return n!
 function factorial(n)
   assert(n >= 0 and n % 1 == 0, 'factorial: n must be a non-negative integer')
-  local result = 1
+  -- Starting from a float keeps Lua 5.3+'s integers from wrapping around.
+  local result = n > 20 and 1.0 or 1
   for i = 2, n do
     result = result * i
   end

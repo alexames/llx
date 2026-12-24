@@ -71,6 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   earlier version. llx's string `*` and unary `-` had replaced them for
   the whole program. Strings that are not numerals still repeat and
   reverse.
+- `mathx.factorial` returns a float beyond 20! on Lua 5.3+ rather than
+  wrapping around.
 - `String.replace` takes `%` in the replacement literally.
 - `llx.compat` detects LuaJIT where `_G` is a proxy over the globals, as
   a host's locked global table can make it. It read `rawget(_G, 'jit')`,
