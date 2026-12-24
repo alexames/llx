@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Proxy` can wrap `false`, and `Proxy(t)[1]` reads `t[1]`.
 - `StringView` methods see only the view: `upper`, `sub`, `rep`, `match`,
   `gsub` and others ran on the whole underlying string.
 - `Seq` over a `List` or a `functional` iterator advances, where its lazy

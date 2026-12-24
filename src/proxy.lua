@@ -7,8 +7,12 @@ local _ENV, _M = environment.create_module_environment()
 
 local proxy_metatable
 
+-- The raw key the wrapped value is stored under, which no caller can name.
+local VALUE = {}
+
 local function tovalue(v)
-  return getmetatable(v) == proxy_metatable and rawget(v, 1) or v
+  if getmetatable(v) == proxy_metatable then return rawget(v, VALUE) end
+  return v
 end
 
 -- One metatable shared by every proxy: Lua 5.1 compares two tables
@@ -37,21 +41,21 @@ proxy_metatable = compat.add_integer_operator_metamethods({
 -- @param value The value to wrap in a proxy
 -- @return A proxy object that forwards all operations to the wrapped value
 function Proxy(value)
-  return setmetatable({value}, proxy_metatable)
+  return setmetatable({[VALUE] = value}, proxy_metatable)
 end
 
 --- Sets the value wrapped by a proxy object.
 -- @param proxy The proxy object
 -- @param value The new value to store in the proxy
 function set_proxy_value(proxy, value)
-  rawset(proxy, 1, value)
+  rawset(proxy, VALUE, value)
 end
 
 --- Extracts the value wrapped by a proxy object.
 -- @param proxy The proxy object
 -- @return The value stored in the proxy
 function extract_proxy_value(proxy)
-  return rawget(proxy, 1)
+  return rawget(proxy, VALUE)
 end
 
 return _M
