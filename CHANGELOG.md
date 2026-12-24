@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `llx.bytecode.lua53`, a reader for Lua 5.3 chunks, which
+  `llx.bytecode.read_bytes` uses when running on 5.3.
 - `llx.path` understands Windows drive letters, UNC shares and
   backslashes.
 - `flow_control.finally`, a `try` clause that always runs. `try` returns

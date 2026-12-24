@@ -42,6 +42,7 @@ local FLOORS = {
   {'src/compat/lua52.lua', FROM_52},
   {'src/compat/lua53.lua', FROM_53},
   {'src/bytecode/lua54/', FROM_53},
+  {'src/bytecode/lua53/', FROM_53},
   {'src/bytecode/lua55/', FROM_53},
   {'tests/bytecode/', FROM_53},
   {'tests/lua53/', FROM_53},

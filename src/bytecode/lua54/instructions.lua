@@ -294,8 +294,9 @@ local instruction_fields = {
 -- @param opcodes the version's opcode enum
 -- @param overrides opcode name to field descriptors, for the opcodes the
 --   version adds to Lua 5.4's or encodes differently
+-- @param fields the version's field accessors, where they are not 5.4's
 -- @return a function (bytecode, proto) -> Instruction object
-function make_instruction_type(opcodes, overrides)
+function make_instruction_type(opcodes, overrides, fields)
   local opcode_args = {}
   for name, args in pairs(lua54_opcode_args) do opcode_args[name] = args end
   for name, args in pairs(overrides) do opcode_args[name] = args end
@@ -316,7 +317,7 @@ function make_instruction_type(opcodes, overrides)
         args:str(self))
     end,
   }
-  for name, field in pairs(instruction_fields) do
+  for name, field in pairs(fields or instruction_fields) do
     instruction_metatable[name] = field
   end
   instruction_metatable.__index = instruction_metatable
@@ -329,6 +330,8 @@ function make_instruction_type(opcodes, overrides)
 end
 
 --- The field descriptor constructors, for a version's overrides.
+extract_field = extract_bits
+
 descriptors = {
   R = R, K = K, RK = RK, UpValue = UpValue, Value = Value,
   KPROTO = KPROTO, OpCodeArg = OpCodeArg,

@@ -105,6 +105,10 @@ if compat.integer_bits == 64 then
   require 'llx.tests.bytecode.lua54.test_typetags'
   require 'llx.tests.bytecode.lua54.test_instructions'
 
+  if _VERSION == 'Lua 5.3' then
+    require 'llx.tests.bytecode.lua53.test_bcode'
+  end
+
   if _VERSION == 'Lua 5.4' then
     require 'llx.tests.bytecode.lua54.test_bytestream'
     require 'llx.tests.bytecode.lua54.test_opcodes'
