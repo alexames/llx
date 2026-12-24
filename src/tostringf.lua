@@ -44,11 +44,34 @@ end
 
 local function table_is_list(t)
   local count = 0
+  local length = compat.len(t)
   for k, _ in compat.pairs(t) do
-    if type(k) ~= 'number' then return false end
+    if type(k) ~= 'number' or k < 1 or k > length or k % 1 ~= 0 then
+      return false
+    end
     count = count + 1
   end
-  return count == compat.len(t)
+  return count == length
+end
+
+-- Escapes, with each newline as \n so that it stays on one line.
+local function quote(s)
+  return (compat.format('%q', s):gsub('\\\n', '\\n'))
+end
+
+-- Writes a number so that Lua reads the same one back.
+local function number_source(value)
+  if value ~= value then return '0/0' end
+  if value == math.huge then return 'math.huge' end
+  if value == -math.huge then return '-math.huge' end
+  local text = tostring(value)
+  if tonumber(text) == value then return text end
+  text = compat.format('%.17g', value)
+  if compat.has_integer_subtype and not text:find('[^%d-]') then
+    -- Keep a whole float a float.
+    text = text .. '.0'
+  end
+  return text
 end
 
 StringFormatter = class 'StringFormatter' {
@@ -56,10 +79,15 @@ StringFormatter = class 'StringFormatter' {
     self._style = style or styles.minimal
     self._buffer = buffer or Table{}
     self._indentation_level = indentation_level or 0
+    -- The tables being formatted further up the stack.
+    self._in_progress = {}
   end,
 
   clone = function(self, style)
-    return StringFormatter(style, self._buffer, self._indentation_level)
+    local result =
+        StringFormatter(style, self._buffer, self._indentation_level)
+    result._in_progress = self._in_progress
+    return result
   end,
 
   insert = function(self, value)
@@ -81,11 +109,10 @@ StringFormatter = class 'StringFormatter' {
 
   ['nil'] = function(self) self:insert('nil') end,
   boolean = function(self, value) self:insert(tostring(value)) end,
-  number = default_formatter,
+  number = function(self, value) self:insert(number_source(value)) end,
   string = function(self, value)
     if value:find('[%c\\]') then
-      -- Escapes, with each newline as \n so that it stays on one line.
-      self:insert((compat.format('%q', value):gsub('\\\n', '\\n')))
+      self:insert(quote(value))
       return
     end
     local begin_quote
@@ -111,6 +138,8 @@ StringFormatter = class 'StringFormatter' {
   ['function'] = opaque_formatter,
   thread = opaque_formatter,
   userdata = opaque_formatter,
+  -- LuaJIT's FFI objects, such as 1LL.
+  cdata = opaque_formatter,
 
   new_line = function(self)
     self._new_line_pending = true
@@ -123,6 +152,16 @@ StringFormatter = class 'StringFormatter' {
   end,
 
   table = function(self, value, style)
+    -- A class is a type, not data: its proxy is its own metatable.
+    if rawequal(getmetatable(value), value) then
+      return opaque_formatter(self, value)
+    end
+    -- A table inside itself has no constructor that builds it.
+    if self._in_progress[value] then
+      self:insert('{...}')
+      return
+    end
+    self._in_progress[value] = true
     self:table_begin()
     local value_formatter = style and self:clone(style) or self
     if table_is_list(value) then
@@ -144,6 +183,7 @@ StringFormatter = class 'StringFormatter' {
       end
     end
     self:table_end()
+    self._in_progress[value] = nil
   end,
 
   table_cons = function(self, name)
@@ -168,7 +208,7 @@ StringFormatter = class 'StringFormatter' {
       self:insert(module_name)
       self:insert('.')
     end
-    if self._style.type_verbosity == TypeVerbosity.TypeField then
+    if self._style.type_verbosity ~= TypeVerbosity.Field then
       self:insert(class_name)
       self:insert('.')
     end
@@ -188,7 +228,13 @@ StringFormatter = class 'StringFormatter' {
       self:insert(key)
     else
       self:insert('[')
-      self:format(key)
+      if key_type == 'string' and key:find("'", 1, true)
+          and key:find('"', 1, true) then
+        -- format would use a long bracket, and '[' before one is '[['.
+        self:insert(quote(key))
+      else
+        self:format(key)
+      end
       self:insert(']')
     end
   end,

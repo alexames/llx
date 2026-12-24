@@ -2,6 +2,7 @@
 
 local class_module = require 'llx.class'
 local environment = require 'llx.environment'
+local isinstance = require 'llx.isinstance' . isinstance
 
 local _ENV, _M = environment.create_module_environment()
 
@@ -22,13 +23,18 @@ StringView = class 'StringView' {
   -- Constructor
   -- @param self the instance
   -- @param str the full source string
-  -- @param start starting index in str (1-based)
-  -- @param len length of the view
+  -- @param start starting index in str (1-based); a negative one counts
+  --   from the end, as in string.sub
+  -- @param len length of the view; cut to what str has past start
   __init = function(self, str, start, len)
     assert(type(str) == "string", "StringView must wrap a string")
     self._str = str
-    self._start = start or 1
-    self._len = len or (#str - self._start + 1)
+    start = start or 1
+    if start < 0 then start = #str + start + 1 end
+    if start < 1 then start = 1 end
+    local rest = math.max(#str - start + 1, 0)
+    self._start = start
+    self._len = math.max(math.min(len or rest, rest), 0)
   end,
 
   --- Convert to string (slice view from original)
@@ -46,8 +52,13 @@ StringView = class 'StringView' {
   end,
 
   __eq = function(a, b)
-    local a_is_sv = type(a) == 'table' and a._str
-    local b_is_sv = type(b) == 'table' and b._str
+    local a_is_sv = isinstance(a, StringView)
+    local b_is_sv = isinstance(b, StringView)
+    -- Of other values, only a string can have the text of a view.
+    if not a_is_sv and type(a) ~= 'string'
+        or not b_is_sv and type(b) ~= 'string' then
+      return false
+    end
     local a_len = a_is_sv and a._len or #tostring(a)
     local b_len = b_is_sv and b._len or #tostring(b)
     if a_len ~= b_len then return false end

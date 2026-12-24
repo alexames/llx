@@ -24,6 +24,7 @@
 local compat = require 'llx.compat'
 local class_module = require 'llx.class'
 local environment = require 'llx.environment'
+local isinstance = require 'llx.isinstance' . isinstance
 
 local _ENV, _M = environment.create_module_environment()
 
@@ -101,7 +102,7 @@ end
 
 --- Splits a path into (dirname, basename). The basename is the
 -- final component; the dirname is everything before it, without
--- the trailing slash (except for root which keeps '/').
+-- trailing slashes (except for root which keeps '/').
 -- @param p Path string
 -- @return dirname, basename
 -- @usage split('C:/a/b.txt')  -- 'C:/a', 'b.txt'
@@ -109,7 +110,26 @@ function split(p)
   local root, rest = split_root(p)
   local i = rest:find('/[^/]*$')
   if i == nil then return root, rest end
-  return root .. rest:sub(1, i - 1), rest:sub(i + 1)
+  local head = rest:sub(1, i - 1):gsub('/+$', '')
+  return root .. head, rest:sub(i + 1)
+end
+
+--- Drops the slashes a path ends in, except those of its root, so that
+-- the methods of Path('a/b/') answer as those of Path('a/b') do.
+local function without_trailing_slashes(p)
+  local root, rest = split_root(p)
+  if rest:sub(-1) ~= '/' then return p end
+  return root .. rest:gsub('/+$', '')
+end
+
+--- Finds the last dot of a file name, where its suffix starts. Dots that
+-- the name begins with ('.bashrc', '..') do not start one.
+-- @return The position, or nil when the name has no suffix
+local function find_suffix(name)
+  local dot = name:find('%.[^.]*$')
+  local first = name:find('[^.]')
+  if dot and first and first < dot then return dot end
+  return nil
 end
 
 --- Returns the parent directory of a path.
@@ -137,9 +157,8 @@ end
 -- @usage splitext('/a/b.txt')  -- '/a/b', '.txt'
 function splitext(p)
   local _, name = split(p)
-  -- Find last dot that isn't at position 1 in the basename.
-  local dot_in_name = name:find('%.[^.]*$')
-  if dot_in_name == nil or dot_in_name == 1 then
+  local dot_in_name = find_suffix(name)
+  if dot_in_name == nil then
     return p, ''
   end
   p = to_forward_slashes(p)
@@ -172,6 +191,29 @@ function normalize(p)
   return result == '' and '.' or result
 end
 
+-- Reads a whole file for the Path method `method`, raising to its caller.
+local function read_file(p, mode, method)
+  local f, err = io.open(p, mode)
+  if not f then error(method .. ': ' .. (err or 'unknown'), 3) end
+  local content
+  content, err = f:read('*a')
+  f:close()
+  if not content then error(method .. ': ' .. (err or 'unknown'), 3) end
+  return content
+end
+
+-- Writes a whole file for the Path method `method`, raising to its caller.
+-- What the write left in the buffer can fail as late as the close.
+local function write_file(p, mode, content, method)
+  local f, err = io.open(p, mode)
+  if not f then error(method .. ': ' .. (err or 'unknown'), 3) end
+  local written, write_err = f:write(content)
+  local closed, close_err = f:close()
+  if not (written and closed) then
+    error(method .. ': ' .. (write_err or close_err or 'unknown'), 3)
+  end
+end
+
 -- -------------------------------------------------------------------
 -- Path class: structural wrapper around a path string.
 -- -------------------------------------------------------------------
@@ -190,36 +232,35 @@ Path = class 'Path' {
 
   --- The parent directory as a new Path.
   parent = function(self)
-    return Path(dirname(self._str))
+    return Path(dirname(without_trailing_slashes(self._str)))
   end,
 
   --- The final path component.
   name = function(self)
-    return basename(self._str)
+    return basename(without_trailing_slashes(self._str))
   end,
 
   --- The final component without its suffix.
   stem = function(self)
-    local n = basename(self._str)
-    local dot = n:find('%.[^.]*$')
-    if dot == nil or dot == 1 then return n end
+    local n = self:name()
+    local dot = find_suffix(n)
+    if dot == nil then return n end
     return n:sub(1, dot - 1)
   end,
 
   --- The suffix including the leading dot, or '' if none.
   suffix = function(self)
-    local _, s = splitext(self._str)
+    local _, s = splitext(self:name())
     return s
   end,
 
   --- All suffixes, in order. `Path('archive.tar.gz'):suffixes()`
   -- returns {'.tar', '.gz'}.
   suffixes = function(self)
-    local n = basename(self._str)
+    -- Leading dots, as of a hidden file, are part of the name.
+    local n = self:name():match('^%.*(.*)$')
     local list = {}
-    -- Skip leading dot for hidden files.
-    local start = n:sub(1, 1) == '.' and 2 or 1
-    for s in n:sub(start):gmatch('(%.[^.]+)') do
+    for s in n:gmatch('(%.[^.]+)') do
       list[#list + 1] = s
     end
     return list
@@ -247,7 +288,7 @@ Path = class 'Path' {
 
   --- Returns a new Path with the final component replaced.
   with_name = function(self, new_name)
-    local d = dirname(self._str)
+    local d = dirname(without_trailing_slashes(self._str))
     if d == '.' or d == '' then return Path(new_name) end
     return Path(join(d, new_name))
   end,
@@ -256,7 +297,7 @@ Path = class 'Path' {
   -- should include the leading dot (e.g. '.lua'). Pass '' to
   -- strip the suffix.
   with_suffix = function(self, new_suffix)
-    local stem_with_dirs, _ = splitext(self._str)
+    local stem_with_dirs, _ = splitext(without_trailing_slashes(self._str))
     return Path(stem_with_dirs .. new_suffix)
   end,
 
@@ -282,46 +323,34 @@ Path = class 'Path' {
   --- Reads the entire file as a string. Raises if the file
   -- doesn't exist or can't be read.
   read_text = function(self)
-    local f, err = io.open(self._str, 'r')
-    if not f then error('Path.read_text: ' .. (err or 'unknown'), 2) end
-    local content = f:read('*a')
-    f:close()
+    local content = read_file(self._str, 'r', 'Path.read_text')
     return content
   end,
 
   --- Reads the entire file in binary mode.
   read_bytes = function(self)
-    local f, err = io.open(self._str, 'rb')
-    if not f then error('Path.read_bytes: ' .. (err or 'unknown'), 2) end
-    local content = f:read('*a')
-    f:close()
+    local content = read_file(self._str, 'rb', 'Path.read_bytes')
     return content
   end,
 
   --- Writes content as text. Truncates the file if it exists.
   -- @return self for chaining
   write_text = function(self, content)
-    local f, err = io.open(self._str, 'w')
-    if not f then error('Path.write_text: ' .. (err or 'unknown'), 2) end
-    f:write(content)
-    f:close()
+    write_file(self._str, 'w', content, 'Path.write_text')
     return self
   end,
 
   --- Writes content in binary mode. Truncates the file if it exists.
   -- @return self for chaining
   write_bytes = function(self, content)
-    local f, err = io.open(self._str, 'wb')
-    if not f then error('Path.write_bytes: ' .. (err or 'unknown'), 2) end
-    f:write(content)
-    f:close()
+    write_file(self._str, 'wb', content, 'Path.write_bytes')
     return self
   end,
 
   __tostring = function(self) return self._str end,
 
   __eq = function(a, b)
-    if a._str == nil or b._str == nil then return false end
+    if not (isinstance(a, Path) and isinstance(b, Path)) then return false end
     -- Compare normalized forms so equivalent paths compare equal.
     return normalize(a._str) == normalize(b._str)
   end,

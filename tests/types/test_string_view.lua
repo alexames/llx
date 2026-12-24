@@ -183,6 +183,32 @@ describe('StringView methods stay within the view', function()
   end)
 end)
 
+describe('StringView bounds', function()
+  it('stop at the end of the string', function()
+    local view = StringView('abc', 2, 10)
+    expect(view:length()).to.be_equal_to(2)
+    expect(view == StringView('bc')).to.be_true()
+    expect(hash(view)).to.be_equal_to(hash(StringView('bc')))
+    expect(StringView('abc', 10):length()).to.be_equal_to(0)
+    expect(StringView('abc', 1, -1):length()).to.be_equal_to(0)
+  end)
+
+  it('count a negative start from the end', function()
+    expect(StringView('hello', -3):length()).to.be_equal_to(3)
+    expect(tostring(StringView('hello', -3, 2))).to.be_equal_to('ll')
+    expect(tostring(StringView('hello', -9))).to.be_equal_to('hello')
+  end)
+end)
+
+describe('StringView equality with other types', function()
+  it('is false', function()
+    local equals = compat.equals
+    expect(equals(StringView('/a'), llx.path.Path('/a'))).to.be_false()
+    expect(equals(llx.path.Path('/a'), StringView('/a'))).to.be_false()
+    expect(equals(StringView('List{1}'), llx.List{1})).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

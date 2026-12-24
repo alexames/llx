@@ -435,6 +435,18 @@ describe('llx.debug module', function()
   end)
 end)
 
+describe('dump_value keys', function()
+  it('shows those that are neither strings nor numbers', function()
+    expect(dump_value({[true] = 1})).to.be_equal_to('{[true]=1}')
+    expect(dump_value({[{2}] = 1})).to.be_equal_to('{[{2}]=1}')
+  end)
+
+  it('shows those of a table with a hole and a key of 0', function()
+    local t = {1, nil, 3, [0] = 0}
+    expect(dump_value(t)).to.contain('[0]=0')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

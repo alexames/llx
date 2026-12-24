@@ -429,6 +429,28 @@ describe('concat with a hole', function()
   end)
 end)
 
+describe('tables holding objects', function()
+  it('find and ifind compare by the rules of Lua 5.3', function()
+    local t = {llx.List{1}}
+    expect(llx.Table.find(t, {1})).to.be_equal_to(1)
+    expect(llx.Table.ifind(t, {1})).to.be_equal_to(1)
+    expect(llx.Table.ifind(t, {2})).to.be_nil()
+  end)
+
+  it('insert_unique accepts a plain table', function()
+    local t = {1}
+    llx.Table.insert_unique(t, 1)
+    llx.Table.insert_unique(t, 2)
+    expect(#t).to.be_equal_to(2)
+  end)
+
+  it('is_empty agrees with size', function()
+    expect(llx.Table.is_empty(llx.Set{})).to.be_true()
+    expect(llx.Table.is_empty(llx.Set{1})).to.be_false()
+    expect(llx.Table.is_empty({false})).to.be_false()
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

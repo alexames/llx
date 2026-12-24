@@ -10,6 +10,9 @@ local Table = require 'llx.types.table' . Table
 
 local _ENV, _M = environment.create_module_environment()
 
+-- Stand-ins for the two values that cannot be table keys.
+local NIL_KEY, NAN_KEY = {}, {}
+
 List = class 'List' : extends(Table) {
   __new = function(iterable)
     if is_callable(iterable) then
@@ -31,6 +34,8 @@ List = class 'List' : extends(Table) {
   end,
 
   extend = function(self, other)
+    -- Iterating the list being appended to would never reach its end.
+    if rawequal(self, other) then other = self:sub() end
     for i, v in compat.ipairs(other) do
       self:insert(v)
     end
@@ -38,8 +43,7 @@ List = class 'List' : extends(Table) {
 
   contains = function(self, value)
     for i=1, #self do
-      local element = self[i]
-      if value == element then
+      if compat.equals(value, self[i]) then
         return true
       end
     end
@@ -51,9 +55,11 @@ List = class 'List' : extends(Table) {
     start = start or 1
     finish = finish or length
     step = step or 1
+    if step == 0 then error('sub: step must not be zero', 2) end
 
     if start < 0 then start = length + start + 1 end
     if start < 1 then start = 1 end
+    if step < 0 and start > length then start = length end
 
     if finish < 0 then finish = length + finish + 1 end
     if finish < 0 then finish = 0
@@ -166,9 +172,8 @@ List = class 'List' : extends(Table) {
   --- Moves the first n elements to the end; a negative n rotates right.
   -- The named form of `list << n`, for a Lua without the operator.
   rotate_left = function(self, n)
-    if #self == 0 then return self end
+    if #self == 0 then return List{} end
     n = n % #self
-    if n == 0 then return self end
     return self:sub(n + 1) .. self:sub(1, n)
   end,
 
@@ -342,7 +347,13 @@ List = class 'List' : extends(Table) {
     local result = List{}
 
     for i, v in ipairs(self) do
-      local key = key_func and key_func(v, i) or v
+      local key = v
+      if key_func then key = key_func(v, i) end
+      if key == nil then
+        key = NIL_KEY
+      elseif key ~= key then
+        key = NAN_KEY
+      end
       if not seen[key] then
         seen[key] = true
         result:insert(v)

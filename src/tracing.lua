@@ -97,10 +97,22 @@ InvocationGraph = class 'InvocationGraph' {
       tostring(self.nodes), tostring(self.edges))
   end,
 
+  -- Runs the graph and returns a list of each node's results. `args` lists
+  -- values for the TracedParameters the graph uses, in the order they were
+  -- created; one left nil keeps the value it was traced with.
   __call = function(self, args)
     local function eval_node(results, nodes, index)
       local arguments = {}
       local node = nodes[index]
+      if node.parameters then
+        -- Each value goes in the slot its parameter was created with.
+        for position, parameter in ipairs(node.parameters) do
+          local value = args and args[position]
+          if value == nil then value = parameter.value end
+          arguments[parameter.index] = value
+        end
+        return arguments
+      end
       for i, inputs in ipairs(node.argument_edges) do
         local src_node = inputs.src_node
         local src_slot = inputs.src_slot
@@ -111,7 +123,7 @@ InvocationGraph = class 'InvocationGraph' {
         end
         arguments[i] = node_results[src_slot]
       end
-      return {node.func(compat.unpack(arguments))}
+      return {node.func(compat.unpack(arguments, 1, #node.argument_edges))}
     end
 
     local results = {}
@@ -121,6 +133,9 @@ InvocationGraph = class 'InvocationGraph' {
     return results
   end,
 }
+
+-- The invocation that every TracedParameter comes from; set below.
+local parameters
 
 TracedValue = class 'TracedValue' {
   __init = function(self, value, source, index)
@@ -141,8 +156,12 @@ TracedValue = class 'TracedValue' {
     local graph = InvocationGraph()
 
     local invocations = {}
+    local used_parameters = {}
     local function collet_invocations(traced_value)
       local invocation = traced_value.source
+      if invocation == parameters then
+        used_parameters[traced_value.index] = traced_value
+      end
       if invocations[invocation.invocation_id] then
         return
       end
@@ -154,7 +173,17 @@ TracedValue = class 'TracedValue' {
     collet_invocations(self)
     local node_index_map = {}
     for k, invocation in compat.pairs(invocations) do
-      graph.nodes:insert(InvocationGraphNode(invocation.func))
+      local node = InvocationGraphNode(invocation.func)
+      if invocation == parameters then
+        node.parameters = {}
+        for _, parameter in compat.pairs(used_parameters) do
+          table.insert(node.parameters, parameter)
+        end
+        table.sort(node.parameters, function(a, b)
+          return a.index < b.index
+        end)
+      end
+      graph.nodes:insert(node)
       node_index_map[invocation] = #graph.nodes
     end
     for k, invocation in compat.pairs(invocations) do
@@ -198,7 +227,7 @@ local function get_invocation_id()
   return result
 end
 
-local parameters = TracedFunctionInvocation(
+parameters = TracedFunctionInvocation(
   'Parameters', {}, get_invocation_id())
 local parameters_index = 1
 
@@ -208,18 +237,22 @@ function TracedParameter(value)
   return traced_value
 end
 
+-- The arguments of a call, each as a TracedValue. `args` may give its count
+-- in field `n`, as compat.pack does, to keep nil arguments.
 TracedValuePack = class 'TracedValuePack' {
   __init = function(self, args)
     local constants_values = {}
-    local function constants_fn() return compat.unpack(constants_values) end
+    local constants_index = 1
+    local function constants_fn()
+      return compat.unpack(constants_values, 1, constants_index - 1)
+    end
     local constants = TracedFunctionInvocation(
       constants_fn, {}, get_invocation_id())
-    local constants_index = 1
-
 
     local raw_arguments = {}
     local traced_arguments = {}
-    for i, v in ipairs(args) do
+    for i = 1, args.n or compat.len(args) do
+      local v = args[i]
       if isinstance(v, TracedValue) then
         raw_arguments[i] = v.value
         traced_arguments[i] = v
@@ -262,17 +295,23 @@ Tracer = class 'Tracer' : extends(Decorator) {
     local registered_function = registry[name]
     -- Trace the values and results.
     local function wrapped_function(...)
-      local argument_pack = TracedValuePack{...}
+      local argument_pack = TracedValuePack(compat.pack(...))
       local traced_function = TracedFunctionInvocation(
         registered_function, argument_pack.traced_arguments,
         get_invocation_id())
-      local raw_results =
-        {registered_function(compat.unpack(argument_pack.raw_arguments))}
-      local traced_results = {}
-      for i, raw_result in ipairs(raw_results) do
-        traced_results[i] = TracedValue(raw_result, traced_function, i)
+      -- Not raw_arguments: a Tuple ends at a nil.
+      local count = select('#', ...)
+      local raw_arguments = {}
+      for i = 1, count do
+        raw_arguments[i] = argument_pack[i].value
       end
-      return compat.unpack(traced_results)
+      local raw_results = compat.pack(
+        registered_function(compat.unpack(raw_arguments, 1, count)))
+      local traced_results = {}
+      for i = 1, raw_results.n do
+        traced_results[i] = TracedValue(raw_results[i], traced_function, i)
+      end
+      return compat.unpack(traced_results, 1, raw_results.n)
     end
     return class_table, name, wrapped_function
   end,

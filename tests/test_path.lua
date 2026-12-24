@@ -335,6 +335,71 @@ describe('POSIX paths', function()
   end)
 end)
 
+describe('dots that begin a name', function()
+  it('do not start a suffix', function()
+    for _, name in ipairs{'..', '.', '...', 'a/..', '..foo'} do
+      local stem, suffix = path.splitext(name)
+      expect(stem).to.be_equal_to(name)
+      expect(suffix).to.be_equal_to('')
+    end
+    expect(Path('..'):stem()).to.be_equal_to('..')
+    expect(select(2, path.splitext('..a.b'))).to.be_equal_to('.b')
+    expect(#Path('..a.b'):suffixes()).to.be_equal_to(1)
+  end)
+end)
+
+describe('extra slashes', function()
+  it('are left out of the dirname', function()
+    expect(path.dirname('/a//b')).to.be_equal_to('/a')
+    expect(path.dirname('a//b')).to.be_equal_to('a')
+    expect(path.basename('/a//b')).to.be_equal_to('b')
+  end)
+
+  it('at the end do not change what Path methods answer', function()
+    local p = Path('/a/b.txt//')
+    expect(p:name()).to.be_equal_to('b.txt')
+    expect(p:stem()).to.be_equal_to('b')
+    expect(p:suffix()).to.be_equal_to('.txt')
+    expect(#p:suffixes()).to.be_equal_to(1)
+    expect(tostring(p:parent())).to.be_equal_to('/a')
+    expect(tostring(p:with_name('c'))).to.be_equal_to('/a/c')
+    expect(tostring(p:with_suffix('.x'))).to.be_equal_to('/a/b.x')
+    expect(tostring(Path('/'):parent())).to.be_equal_to('/')
+  end)
+end)
+
+describe('Path input and output failures', function()
+  -- Runs f with io.open answering a file whose operations fail.
+  local function with_failing_file(failing, f)
+    local file = {}
+    for _, name in ipairs{'read', 'write', 'close'} do
+      file[name] = function()
+        if name == failing then return nil, name .. ' failed' end
+        return true
+      end
+    end
+    local original = io.open
+    io.open = function() return file end
+    local ok, err = pcall(f)
+    io.open = original
+    return ok, err
+  end
+
+  it('raise', function()
+    local p = Path('x')
+    for method, failing in pairs{
+      read_text = 'read', read_bytes = 'read',
+      write_text = 'write', write_bytes = 'close',
+    } do
+      local ok, err = with_failing_file(failing, function()
+        p[method](p, 'content')
+      end)
+      expect(ok).to.be_false()
+      expect(err).to.contain('Path.' .. method .. ': ' .. failing .. ' failed')
+    end
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

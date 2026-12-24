@@ -2,6 +2,7 @@
 
 local compat = require 'llx.compat'
 local environment = require 'llx.environment'
+local getmetafield = require 'llx.core' . getmetafield
 local SchemaConstraintFailureException =
     require 'llx.exceptions.schema_exception'
       .SchemaConstraintFailureException
@@ -81,7 +82,9 @@ end
 -- @param s The string to escape
 -- @return A string safe for use in pattern matching functions
 local function escape_pattern(s)
-  return (s:gsub('[%(%)%.%%%+%-%*%?%[%]%^%$]', '%%%0'))
+  local escaped = s:gsub('[%(%)%.%%%+%-%*%?%[%]%^%$]', '%%%0')
+  -- Lua 5.1 ends a pattern at an embedded zero, which it writes as %z.
+  return (escaped:gsub('%z', '%%z'))
 end
 
 --- Splits a string by a plain-text delimiter.
@@ -103,10 +106,9 @@ function String:split(delim)
   end
   if delim == '' then error('split: empty delimiter', 2) end
   local result = List{}
-  local pattern = escape_pattern(delim)
   local pos = 1
   while true do
-    local s, e = self:find(pattern, pos)
+    local s, e = self:find(delim, pos, true)
     if s == nil then
       result[#result + 1] = self:sub(pos)
       break
@@ -121,7 +123,7 @@ end
 -- @return The trimmed string
 -- @usage ('  hello  '):trim()  -- returns 'hello'
 function String:trim()
-  return self:match('^%s*(.-)%s*$')
+  return String.rtrim(String.ltrim(self))
 end
 
 --- Removes leading whitespace from a string.
@@ -133,7 +135,7 @@ end
 --- Removes trailing whitespace from a string.
 -- @return The right-trimmed string
 function String:rtrim()
-  return self:match('(.-)%s*$')
+  return self:match('^.*%S') or ''
 end
 
 --- Checks whether a string contains a plain-text substring.
@@ -362,12 +364,16 @@ end
 
 local string_metatable = getmetatable('')
 
+-- This runs for every `s:method()` call in the whole program, so what it
+-- uses is captured here: a name left global would be looked up through
+-- the module environment, several function calls away, each time.
+local type, string, sub = type, string, string.sub
+
 function string_metatable.__index(s, k)
   if type(k) == 'number' then
-    return s:sub(k, k)
-  else
-    return string[k]
+    return sub(s, k, k)
   end
+  return string[k]
 end
 
 -- Before Lua 5.4, arithmetic on numeric strings is built into the VM, so
@@ -383,6 +389,12 @@ end
 function string_metatable.__mul(a, b)
   local x, y = tonumber(a), tonumber(b)
   if x and y then return x * y end
+  -- The left operand's metamethod runs first, so an object on the right
+  -- gets its own multiplication from here.
+  if type(b) ~= 'string' and type(b) ~= 'number' then
+    local __mul = getmetafield(b, '__mul')
+    if __mul then return __mul(a, b) end
+  end
   if type(a) == 'number' then a, b = b, a end
   return string.rep(a, b)
 end

@@ -310,6 +310,81 @@ describe('tostringf output', function()
   end)
 end)
 
+describe('tostringf as Lua source', function()
+  local load = require 'llx.compat'.load
+
+  local function read_back(value)
+    return assert(load('return ' .. tostringf(value)))()
+  end
+
+  it('quotes a key holding both kinds of quote', function()
+    local key = 'a\'b"c'
+    expect(read_back({[key] = 1})[key]).to.be_equal_to(1)
+  end)
+
+  it('keeps numbers exact', function()
+    for _, value in ipairs{0.1 + 0.2, 1 / 3, 2 ^ 53, 1e300, 1 / 0, -1 / 0} do
+      expect(read_back(value) == value).to.be_true()
+    end
+    local nan = read_back(0 / 0)
+    expect(nan ~= nan).to.be_true()
+    expect(tostringf(0.5)).to.be_equal_to('0.5')
+  end)
+
+  it('keeps a whole float a float', function()
+    local math_type = require 'llx.compat'.math_type
+    expect(math_type(read_back(2 ^ 53))).to.be_equal_to('float')
+  end, not require 'llx.compat'.has_integer_subtype)
+
+  it('keeps a key outside the sequence of a table with a hole', function()
+    local t = {1, nil, 3, [0] = 0}
+    local result = read_back(t)
+    expect(result[0]).to.be_equal_to(0)
+    expect(result[3]).to.be_equal_to(3)
+  end)
+end)
+
+describe('tostringf of tables that recur', function()
+  it('marks a cycle, also through another style', function()
+    local t = {}
+    t.t = t
+    expect(tostringf(t)).to.be_equal_to('{t={...}}')
+    local f = StringFormatter(styles.minimal)
+    f:format(t, styles.abbrev)
+    expect(f:concat()).to.be_equal_to('{t={...}}')
+  end)
+
+  it('repeats a table that is shared but not cyclic', function()
+    local shared = {1}
+    expect(tostringf({shared, shared})).to.be_equal_to('{{1},{1}}')
+  end)
+
+  it('names a class', function()
+    expect(tostringf({llx.List})).to.be_equal_to('{List}')
+  end)
+end)
+
+describe('StringFormatter:module_class_field', function()
+  it('writes as much of the name as the style asks for', function()
+    local expected = {
+      minimal = 'field', abbrev = 'Class.field',
+      struct = 'module.Class.field',
+    }
+    for style, text in pairs(expected) do
+      local f = StringFormatter(styles[style])
+      f:module_class_field('module', 'Class', 'field')
+      expect(f:concat()).to.be_equal_to(text)
+    end
+  end)
+end)
+
+describe('tostringf of LuaJIT cdata', function()
+  it('uses its string form', function()
+    local value = require 'llx.compat'.load('return 1LL')()
+    expect(tostringf({value})).to.be_equal_to('{1LL}')
+  end, not rawget(_G, 'jit'))
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
