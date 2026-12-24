@@ -9,6 +9,14 @@
 --   - loadFunction: source string read after protos (not before)
 --   - loadCode: alignment to instruction size after reading count
 --   - loadString: string deduplication (size==0 reads index)
+--   - header: every number is preceded by its size, and an int and an
+--     instruction are checked too
+--   - integer constants are varints with the sign in the low bit
+--   - abslineinfo is an aligned array of raw ints
+--
+-- Chunks written by the Lua 5.5 pre-releases carry the same version byte
+-- but use Lua 5.4's header, integer constants, line info and opcodes.
+-- load_header tells the two apart and sets meta.prerelease.
 -- @module llx.bytecode.lua55.bcode
 
 local environment = require 'llx.environment'
@@ -20,15 +28,19 @@ local _ENV, _M = environment.create_module_environment()
 
 local ByteStream = bytestream_module.ByteStream
 local Instruction = instructions_module.Instruction
+local PrereleaseInstruction =
+    require 'llx.bytecode.lua54.instructions' . Instruction
 local typetags = typetags_module.typetags
 
 local LUA_SIGNATURE = '\x1bLua'
 local LUAC_DATA = '\x19\x93\r\n\x1a\n'
-local LUAC_INT = 0x5678
-local LUAC_NUM = 370.5
+local LUAC_INT = -0x5678
+local LUAC_INST = 0x12345678
+local LUAC_NUM = -370.5
+local PRERELEASE_LUAC_INT = 0x5678
+local PRERELEASE_LUAC_NUM = 370.5
 
-local PF_ISVARARG = 1
-local PF_FIXED = 2
+local PF_FIXED = 4
 
 --- Load the code (instruction) section of a function prototype.
 -- Reads the instruction count, aligns to instruction size, and then
@@ -40,6 +52,7 @@ local function load_code(proto, meta, stream)
   local sizecode = stream:read_varint()
   stream:read_align(meta.instruction_size)
   proto.code = {}
+  local Instruction = meta.prerelease and PrereleaseInstruction or Instruction
   for i=1, sizecode do
     proto.code[i] = Instruction(stream:read_int32(), proto)
   end
@@ -62,7 +75,9 @@ local function load_string(proto, meta, stream)
     end
     return meta.strings[idx]
   end
-  local s = stream:read_string_vector(size - 2)
+  -- The stored size is the length plus one; the pre-releases counted the
+  -- null terminator as well.
+  local s = stream:read_string_vector(size - (meta.prerelease and 2 or 1))
   stream:read_int8()  -- skip null terminator
   table.insert(meta.strings, s)
   return s
@@ -81,15 +96,22 @@ local function load_constants(proto, meta, stream)
     if typetag == typetags.vnumflt.value then
       k[i] = stream:read_number()
     elseif typetag == typetags.vnumint.value then
-      k[i] = stream:read_integer()
+      if meta.prerelease then
+        k[i] = stream:read_integer()
+      else
+        local encoded = stream:read_varint()
+        k[i] = encoded & 1 == 0 and encoded >> 1 or ~(encoded >> 1)
+      end
     elseif typetag == typetags.vsrtstr.value
            or typetag == typetags.vlngstr.value then
       k[i] = load_string(proto, meta, stream)
+    elseif typetag == typetags.vtrue.value then
+      k[i] = true
+    elseif typetag == typetags.vfalse.value then
+      k[i] = false
     else
-      assert(typetags[typetag] == typetags.tnil
-             or typetags[typetag] == typetags.vtrue
-             or typetags[typetag] == typetags.vfalse,
-             string.format('typetag was %s (0x%X)', typetags[typetag], typetag))
+      assert(typetag == typetags.tnil.value,
+             string.format('unknown constant type tag 0x%X', typetag))
     end
   end
 end
@@ -135,10 +157,13 @@ local function read_debug(proto, meta, stream)
   proto.lineinfo = stream:read_byte_vector(proto.sizelineinfo)
   proto.sizeabslineinfo = stream:read_varint()
   proto.abslineinfo = {}
+  if proto.sizeabslineinfo > 0 then
+    stream:read_align(meta.int_size)
+  end
   for i = 1, proto.sizeabslineinfo do
     proto.abslineinfo[i] = {
-      pc = stream:read_varint(),
-      line = stream:read_varint(),
+      pc = stream:read_int32(),
+      line = stream:read_int32(),
     }
   end
   proto.locvars = {}
@@ -156,8 +181,9 @@ local function read_debug(proto, meta, stream)
 end
 
 --- Load and validate the bytecode file header.
--- Checks the Lua signature, version, data integrity bytes, and format
--- of integers and floats. The header format is the same as Lua 5.4.
+-- Checks the Lua signature, version, data integrity bytes, and the size
+-- and format of ints, instructions, integers and floats. Sets
+-- meta.prerelease for a chunk with a pre-release header.
 -- @param proto the prototype table to populate
 -- @param meta metadata table to populate with size information
 -- @param stream the ByteStream to read from
@@ -171,10 +197,36 @@ local function load_header(proto, meta, stream)
   }
   proto.format = stream:read_int8()
   assert(stream:read_literal(#LUAC_DATA) == LUAC_DATA, 'corrupted chunk')
+  -- Both headers start with a 4: the size of an int in the release, the
+  -- size of an instruction in the pre-releases. The release follows it
+  -- with a check value whose low byte is 0x88, the pre-releases with the
+  -- size of an integer.
+  local first_size = stream:read_int8()
+  local low_byte = stream:read_int8()
+  meta.prerelease = low_byte ~= LUAC_INT & 0xFF
+  if meta.prerelease then
+    meta.int_size = 4
+    meta.instruction_size = first_size
+    meta.integer_size = low_byte
+    meta.number_size = stream:read_int8()
+    assert(stream:read_integer() == PRERELEASE_LUAC_INT,
+           'integer format mismatch')
+    assert(stream:read_number() == PRERELEASE_LUAC_NUM,
+           'float format mismatch')
+    return
+  end
+  meta.int_size = first_size
+  assert(meta.int_size == 4, 'int size mismatch')
+  stream:read_skip(-1)
+  assert(stream:read_int32() == LUAC_INT & 0xFFFFFFFF, 'int format mismatch')
   meta.instruction_size = stream:read_int8()
+  assert(meta.instruction_size == 4, 'instruction size mismatch')
+  assert(stream:read_int32() == LUAC_INST, 'instruction format mismatch')
   meta.integer_size = stream:read_int8()
-  meta.number_size = stream:read_int8()
+  assert(meta.integer_size == 8, 'integer size mismatch')
   assert(stream:read_integer() == LUAC_INT, 'integer format mismatch')
+  meta.number_size = stream:read_int8()
+  assert(meta.number_size == 8, 'float size mismatch')
   assert(stream:read_number() == LUAC_NUM, 'float format mismatch')
 end
 

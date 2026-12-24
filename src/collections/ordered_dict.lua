@@ -10,6 +10,7 @@
 -- is O(n) in linked-list order.
 -- @module llx.collections.ordered_dict
 
+local compat = require 'llx.compat'
 local class = require 'llx.class' . class
 local environment = require 'llx.environment'
 
@@ -31,7 +32,7 @@ OrderedDict = class 'OrderedDict' {
       -- is deliberately not supported because Lua's pairs() order
       -- over a literal map is implementation-defined and would
       -- defeat the point of an order-preserving container.
-      for i = 1, #source do
+      for i = 1, compat.len(source) do
         local pair = source[i]
         self:set(pair[1], pair[2])
       end

@@ -229,6 +229,15 @@ local function name_tostring(value)
   return name .. ':' .. (text:match('^[^:]*:(.*)$') or (' ' .. text))
 end
 
+--- Whether a __tostring is the one add_name_tostring supplies. Code that
+-- asks if a type defines its own string form treats it as absent, as it
+-- is on Lua 5.3+.
+-- @param handler A metatable's __tostring field.
+-- @return boolean
+function M.is_name_tostring(handler)
+  return handler == name_tostring
+end
+
 --- Gives a metatable the default string form Lua 5.3+ derives from
 -- its `__name` field, `'<name>: <address>'`, for a Lua that does not.
 -- A metatable that already has a __tostring keeps it.

@@ -13,7 +13,7 @@ Tuple = class 'Tuple' {
   __init = function(self, t)
     local values = {}
     rawset(self, '__values', values)
-    for i=1, #t do
+    for i=1, compat.len(t) do
       values[i] = t[i]
     end
   end,
@@ -35,7 +35,7 @@ Tuple = class 'Tuple' {
       return false
     end
     for i=1, compat.len(self) do
-      if self[i] ~= other[i] then
+      if not compat.equals(self[i], other[i]) then
         return false
       end
     end

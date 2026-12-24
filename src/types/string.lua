@@ -59,7 +59,7 @@ end
 
 function String:join(t)
   local parts = {}
-  for i = 1, #t do
+  for i = 1, compat.len(t) do
     parts[i] = tostring(t[i])
   end
   return table.concat(parts, self)
@@ -152,7 +152,10 @@ end
 -- @usage ('a.b.c'):replace('.', '-')  -- returns 'a-b-c'
 function String:replace(old, new, count)
   local escaped = escape_pattern(old)
-  local result = self:gsub(escaped, new, count)
+  -- '%' is special in a replacement string, and Lua versions disagree on
+  -- a stray one; doubling it makes the replacement literal.
+  local replacement = tostring(new):gsub('%%', '%%%%')
+  local result = self:gsub(escaped, replacement, count)
   return result
 end
 
@@ -344,12 +347,21 @@ function string_metatable.__index(s, k)
   end
 end
 
-function string_metatable.__unm(str,i)
+-- Before Lua 5.4, arithmetic on numeric strings is built into the VM, so
+-- these are reached only for a string that is not a numeral. Since 5.4 the
+-- string metatable implements that arithmetic, and without the numeral
+-- check these would change what `'10' * 2` means for the whole program.
+function string_metatable.__unm(str)
+  local number = tonumber(str)
+  if number then return -number end
   return string.reverse(str)
 end
 
-function string_metatable.__mul(str,i)
-  return string.rep(str, i)
+function string_metatable.__mul(a, b)
+  local x, y = tonumber(a), tonumber(b)
+  if x and y then return x * y end
+  if type(a) == 'number' then a, b = b, a end
+  return string.rep(a, b)
 end
 
 function string_metatable:__shl(n)

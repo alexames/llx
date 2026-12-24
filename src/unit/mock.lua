@@ -39,7 +39,7 @@ local Mock = class 'Mock' {
   -- @param ... Values to return (supports multiple return values)
   -- @return self for chaining
   mock_return_value = function(self, ...)
-    self._default_return_value = {...}
+    self._default_return_value = compat.pack(...)
     -- Clear default implementation when setting return value
     -- This allows return values to override implementations (useful for spies)
     self._default_implementation = nil
@@ -51,7 +51,7 @@ local Mock = class 'Mock' {
   -- @param ... Values to return (supports multiple return values)
   -- @return self for chaining
   mock_return_value_once = function(self, ...)
-    table.insert(self._return_value_queue, {...})
+    table.insert(self._return_value_queue, compat.pack(...))
     -- Note: We don't clear default_implementation here because
     -- the queue takes priority anyway, and we want to preserve
     -- the implementation for subsequent calls
@@ -189,7 +189,7 @@ local Mock = class 'Mock' {
     -- 1. Implementation queue (highest priority)
     if #self._implementation_queue > 0 then
       local impl = table.remove(self._implementation_queue, 1)
-      return_values = {impl(...)}
+      return_values = compat.pack(impl(...))
       return_value = return_values[1]
     -- 2. Return value queue
     elseif #self._return_value_queue > 0 then
@@ -197,7 +197,7 @@ local Mock = class 'Mock' {
       return_value = return_values[1]
     -- 3. Default implementation
     elseif self._default_implementation then
-      return_values = {self._default_implementation(...)}
+      return_values = compat.pack(self._default_implementation(...))
       return_value = return_values[1]
     -- 4. Default return value
     elseif self._default_return_value then
@@ -217,7 +217,8 @@ local Mock = class 'Mock' {
     })
 
     -- Return the value(s)
-    return compat.unpack(return_values)
+    return compat.unpack(
+      return_values, 1, return_values.n or #return_values)
   end;
 }
 

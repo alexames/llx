@@ -24,7 +24,7 @@ local _ENV, _M = environment.create_module_environment()
 -- @return Index in [lo, hi] suitable for insertion.
 function bisect_left(a, x, lo, hi, key)
   lo = lo or 1
-  hi = hi or (#a + 1)
+  hi = hi or (compat.len(a) + 1)
   if key then
     local kx = key(x)
     while lo < hi do
@@ -58,7 +58,7 @@ end
 -- @return Index in [lo, hi] suitable for insertion.
 function bisect_right(a, x, lo, hi, key)
   lo = lo or 1
-  hi = hi or (#a + 1)
+  hi = hi or (compat.len(a) + 1)
   if key then
     local kx = key(x)
     while lo < hi do

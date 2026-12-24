@@ -23,7 +23,7 @@ proxy_metatable = compat.add_integer_operator_metamethods({
   __pow      = function(a, b)    return tovalue(a) ^  tovalue(b) end;
   __unm      = function(a)       return -tovalue(a)              end;
   __concat   = function(a, b)    return tovalue(a) .. tovalue(b) end;
-  __len      = function(t)       return #tovalue(t)              end;
+  __len      = function(t)       return compat.len(tovalue(t))            end;
   __eq       = function(a, b)    return tovalue(a) == tovalue(b) end;
   __lt       = function(a, b)    return tovalue(a) <  tovalue(b) end;
   __le       = function(a, b)    return tovalue(a) <= tovalue(b) end;

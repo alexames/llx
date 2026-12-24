@@ -56,6 +56,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `llx.bytecode.lua55` reads chunks from the Lua 5.5.0 release: its
+  header, string sizes, integer constants, absolute line info and opcode
+  numbering. The `lua54` reader decodes `OP_NEWTABLE`, `OP_SETLIST` and
+  `OP_TFORLOOP` operands correctly, and both readers fill in boolean
+  constants, which were left nil.
+- Functions and constructors that take a sequence honour `__len` and
+  `__index` on Lua 5.1, 5.2 and LuaJIT, where `List(tuple)`,
+  `mathx.mean(tuple)` and others saw an empty table.
+- `hash` accepts whole floats beyond the 64-bit integer range on Lua
+  5.3+, where it raised, and the 32-bit layers reduce operands modulo
+  2^32 before calling `bit32` or `bit`.
+- `'10' * 2` and `-'10'` are arithmetic on Lua 5.4+ again, as on every
+  earlier version. llx's string `*` and unary `-` had replaced them for
+  the whole program. Strings that are not numerals still repeat and
+  reverse.
+- `mathx.factorial` returns a float beyond 20! on Lua 5.3+ rather than
+  wrapping around.
+- `String.replace` takes `%` in the replacement literally.
+- `pretty.format` and `table.concat` treat a class instance with no
+  `__tostring` alike on every version.
+- `namedtuple == plain_table` no longer raises on Lua 5.3+.
+- A `Mock` returns every value it was given, including nils.
 - `llx.compat` detects LuaJIT where `_G` is a proxy over the globals, as
   a host's locked global table can make it. It read `rawget(_G, 'jit')`,
   which found nothing there, and loaded the Lua 5.1 layer, whose

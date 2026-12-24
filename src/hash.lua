@@ -24,8 +24,11 @@ function hash_boolean(value, hash)
   return hash_integer(value and 1 or 0, hash)
 end
 
+-- Doubles from here up are whole numbers no 64-bit integer holds.
+local TWO_63 = 2 ^ 63
+
 function hash_number(value, hash)
-  if value % 1 == 0 then
+  if value % 1 == 0 and value >= -TWO_63 and value < TWO_63 then
     return hash_integer(value, hash)
   end
   local bytes = compat.pack_double(value)

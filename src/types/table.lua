@@ -22,7 +22,7 @@ function Table:__isinstance(v)
 end
 
 local function contains(list, value)
-  for i=1, #list do
+  for i=1, compat.len(list) do
     local element = list[i]
     if value == element then
       return true
@@ -187,7 +187,7 @@ function Table:find_if(predicate)
 end
 
 function Table:ifind(value, init)
-  for i=init or 1, #self do
+  for i=init or 1, compat.len(self) do
     if self[i] == value then
       return i, value
     end
@@ -195,7 +195,7 @@ function Table:ifind(value, init)
 end
 
 function Table:ifind_if(predicate, init)
-  for i=init or 1, #self do
+  for i=init or 1, compat.len(self) do
     if predicate(i, self[i]) then
       return i, self[i]
     end
@@ -239,7 +239,7 @@ end
 -- @usage Table.from_entries({{'a', 1}, {'b', 2}})  -- returns {a=1, b=2}
 function Table.from_entries(pairs_list)
   local result = {}
-  for i = 1, #pairs_list do
+  for i = 1, compat.len(pairs_list) do
     local pair = pairs_list[i]
     result[pair[1]] = pair[2]
   end
@@ -269,7 +269,7 @@ end
 -- @usage Table.pick({a=1, b=2, c=3}, {'a', 'c'})  -- returns {a=1, c=3}
 function Table:pick(keys_list)
   local result = {}
-  for i = 1, #keys_list do
+  for i = 1, compat.len(keys_list) do
     local k = keys_list[i]
     if self[k] ~= nil then
       result[k] = self[k]
@@ -284,7 +284,7 @@ end
 -- @usage Table.omit({a=1, b=2, c=3}, {'b'})  -- returns {a=1, c=3}
 function Table:omit(keys_list)
   local exclude = {}
-  for i = 1, #keys_list do
+  for i = 1, compat.len(keys_list) do
     exclude[keys_list[i]] = true
   end
   local result = {}
@@ -391,7 +391,7 @@ end
 -- @return The value at the path, or nil
 function Table.get_in(t, path)
   local current = t
-  for i = 1, #path do
+  for i = 1, compat.len(path) do
     if type(current) ~= 'table' then return nil end
     current = current[path[i]]
   end
@@ -405,16 +405,16 @@ end
 -- @param value The value to set at the path
 -- @return t (for chaining)
 function Table.set_in(t, path, value)
-  assert(#path > 0, 'set_in: path must be non-empty')
+  assert(compat.len(path) > 0, 'set_in: path must be non-empty')
   local current = t
-  for i = 1, #path - 1 do
+  for i = 1, compat.len(path) - 1 do
     local key = path[i]
     if type(current[key]) ~= 'table' then
       current[key] = {}
     end
     current = current[key]
   end
-  current[path[#path]] = value
+  current[path[compat.len(path)]] = value
   return t
 end
 
@@ -426,16 +426,16 @@ end
 -- @param fn function(current_value) -> new_value
 -- @return t (for chaining)
 function Table.update_in(t, path, fn)
-  assert(#path > 0, 'update_in: path must be non-empty')
+  assert(compat.len(path) > 0, 'update_in: path must be non-empty')
   local current = t
-  for i = 1, #path - 1 do
+  for i = 1, compat.len(path) - 1 do
     local key = path[i]
     if type(current[key]) ~= 'table' then
       current[key] = {}
     end
     current = current[key]
   end
-  local last_key = path[#path]
+  local last_key = path[compat.len(path)]
   current[last_key] = fn(current[last_key])
   return t
 end
@@ -482,7 +482,7 @@ end
 function Table:concat(sep, i, j)
   sep = sep or ''
   i = i or 1
-  j = j or #self
+  j = j or compat.len(self)
 
   local parts = {}
 
@@ -491,6 +491,7 @@ function Table:concat(sep, i, j)
 
     if type(value) == 'table' or type(value) == 'userdata' then
       local __tostring = getmetafield(value, '__tostring')
+      if compat.is_name_tostring(__tostring) then __tostring = nil end
       if type(__tostring) ~= 'function' then
         error('Attempt to concatenate a table '
           .. 'or userdata without a '

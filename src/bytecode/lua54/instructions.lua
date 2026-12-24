@@ -135,116 +135,117 @@ local function OpCodeArg(args)
   }
 end
 
---- Argument format table mapping each opcode to its field descriptors.
-local opcode_args = {
-  [opcodes.OP_MOVE]       = OpCodeArg{R'A', R'B'},
-  [opcodes.OP_LOADI]      = OpCodeArg{R'A', Value'sBx'},
-  [opcodes.OP_LOADF]      = OpCodeArg{R'A', Value'sBx'},
-  [opcodes.OP_LOADK]      = OpCodeArg{R'A', K'Bx'},
-  [opcodes.OP_LOADKX]     = OpCodeArg{R'A'},
-  [opcodes.OP_LOADFALSE]  = OpCodeArg{R'A'},
-  [opcodes.OP_LFALSESKIP] = OpCodeArg{R'A'},
-  [opcodes.OP_LOADTRUE]   = OpCodeArg{R'A'},
-  [opcodes.OP_LOADNIL]    = OpCodeArg{R'A', Value'B'},
-  [opcodes.OP_GETUPVAL]   = OpCodeArg{R'A', UpValue'B'},
-  [opcodes.OP_SETUPVAL]   = OpCodeArg{R'A', UpValue'B'},
+--- Argument format table mapping each opcode name to its field
+-- descriptors.
+local lua54_opcode_args = {
+  OP_MOVE       = OpCodeArg{R'A', R'B'},
+  OP_LOADI      = OpCodeArg{R'A', Value'sBx'},
+  OP_LOADF      = OpCodeArg{R'A', Value'sBx'},
+  OP_LOADK      = OpCodeArg{R'A', K'Bx'},
+  OP_LOADKX     = OpCodeArg{R'A'},
+  OP_LOADFALSE  = OpCodeArg{R'A'},
+  OP_LFALSESKIP = OpCodeArg{R'A'},
+  OP_LOADTRUE   = OpCodeArg{R'A'},
+  OP_LOADNIL    = OpCodeArg{R'A', Value'B'},
+  OP_GETUPVAL   = OpCodeArg{R'A', UpValue'B'},
+  OP_SETUPVAL   = OpCodeArg{R'A', UpValue'B'},
 
-  [opcodes.OP_GETTABUP]   = OpCodeArg{R'A', UpValue'B', K'C'},
-  [opcodes.OP_GETTABLE]   = OpCodeArg{R'A', R'B',       R'C'},
-  [opcodes.OP_GETI]       = OpCodeArg{R'A', R'B',       Value'C'},
-  [opcodes.OP_GETFIELD]   = OpCodeArg{R'A', R'B',       K'C'},
+  OP_GETTABUP   = OpCodeArg{R'A', UpValue'B', K'C'},
+  OP_GETTABLE   = OpCodeArg{R'A', R'B',       R'C'},
+  OP_GETI       = OpCodeArg{R'A', R'B',       Value'C'},
+  OP_GETFIELD   = OpCodeArg{R'A', R'B',       K'C'},
 
-  [opcodes.OP_SETTABUP]   = OpCodeArg{UpValue'A', K'B',     RK'C', Value'k'},
-  [opcodes.OP_SETTABLE]   = OpCodeArg{R'A',       R'B',     RK'C', Value'k'},
-  [opcodes.OP_SETI]       = OpCodeArg{R'A',       Value'B', RK'C', Value'k'},
-  [opcodes.OP_SETFIELD]   = OpCodeArg{R'A',       K'B',     RK'C', Value'k'},
+  OP_SETTABUP   = OpCodeArg{UpValue'A', K'B',     RK'C', Value'k'},
+  OP_SETTABLE   = OpCodeArg{R'A',       R'B',     RK'C', Value'k'},
+  OP_SETI       = OpCodeArg{R'A',       Value'B', RK'C', Value'k'},
+  OP_SETFIELD   = OpCodeArg{R'A',       K'B',     RK'C', Value'k'},
 
-  [opcodes.OP_NEWTABLE]   = OpCodeArg{R'A', Value'vB', Value'vC', Value'k'},
+  OP_NEWTABLE   = OpCodeArg{R'A', Value'B', Value'C', Value'k'},
 
-  [opcodes.OP_SELF]       = OpCodeArg{R'A', R'B', RK'C'},
+  OP_SELF       = OpCodeArg{R'A', R'B', RK'C'},
 
-  [opcodes.OP_ADDI]       = OpCodeArg{R'A', R'B', Value'sC'},
+  OP_ADDI       = OpCodeArg{R'A', R'B', Value'sC'},
 
-  [opcodes.OP_ADDK]       = OpCodeArg{R'A', R'B', K'C'},
-  [opcodes.OP_SUBK]       = OpCodeArg{R'A', R'B', K'C'},
-  [opcodes.OP_MULK]       = OpCodeArg{R'A', R'B', K'C'},
-  [opcodes.OP_MODK]       = OpCodeArg{R'A', R'B', K'C'},
-  [opcodes.OP_POWK]       = OpCodeArg{R'A', R'B', K'C'},
-  [opcodes.OP_DIVK]       = OpCodeArg{R'A', R'B', K'C'},
-  [opcodes.OP_IDIVK]      = OpCodeArg{R'A', R'B', K'C'},
+  OP_ADDK       = OpCodeArg{R'A', R'B', K'C'},
+  OP_SUBK       = OpCodeArg{R'A', R'B', K'C'},
+  OP_MULK       = OpCodeArg{R'A', R'B', K'C'},
+  OP_MODK       = OpCodeArg{R'A', R'B', K'C'},
+  OP_POWK       = OpCodeArg{R'A', R'B', K'C'},
+  OP_DIVK       = OpCodeArg{R'A', R'B', K'C'},
+  OP_IDIVK      = OpCodeArg{R'A', R'B', K'C'},
 
-  [opcodes.OP_BANDK]      = OpCodeArg{R'A', R'B', K'C'},
-  [opcodes.OP_BORK]       = OpCodeArg{R'A', R'B', K'C'},
-  [opcodes.OP_BXORK]      = OpCodeArg{R'A', R'B', K'C'},
+  OP_BANDK      = OpCodeArg{R'A', R'B', K'C'},
+  OP_BORK       = OpCodeArg{R'A', R'B', K'C'},
+  OP_BXORK      = OpCodeArg{R'A', R'B', K'C'},
 
-  [opcodes.OP_SHRI]       = OpCodeArg{R'A', R'B', Value'sC'},
-  [opcodes.OP_SHLI]       = OpCodeArg{R'A', R'B', Value'sC'},
+  OP_SHRI       = OpCodeArg{R'A', R'B', Value'sC'},
+  OP_SHLI       = OpCodeArg{R'A', R'B', Value'sC'},
 
-  [opcodes.OP_ADD]        = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_SUB]        = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_MUL]        = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_MOD]        = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_POW]        = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_DIV]        = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_IDIV]       = OpCodeArg{R'A', R'B', R'C'},
+  OP_ADD        = OpCodeArg{R'A', R'B', R'C'},
+  OP_SUB        = OpCodeArg{R'A', R'B', R'C'},
+  OP_MUL        = OpCodeArg{R'A', R'B', R'C'},
+  OP_MOD        = OpCodeArg{R'A', R'B', R'C'},
+  OP_POW        = OpCodeArg{R'A', R'B', R'C'},
+  OP_DIV        = OpCodeArg{R'A', R'B', R'C'},
+  OP_IDIV       = OpCodeArg{R'A', R'B', R'C'},
 
-  [opcodes.OP_BAND]       = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_BOR]        = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_BXOR]       = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_SHL]        = OpCodeArg{R'A', R'B', R'C'},
-  [opcodes.OP_SHR]        = OpCodeArg{R'A', R'B', R'C'},
+  OP_BAND       = OpCodeArg{R'A', R'B', R'C'},
+  OP_BOR        = OpCodeArg{R'A', R'B', R'C'},
+  OP_BXOR       = OpCodeArg{R'A', R'B', R'C'},
+  OP_SHL        = OpCodeArg{R'A', R'B', R'C'},
+  OP_SHR        = OpCodeArg{R'A', R'B', R'C'},
 
-  [opcodes.OP_MMBIN]      = OpCodeArg{R'A', R'B',      Value'C'},
-  [opcodes.OP_MMBINI]     = OpCodeArg{R'A', Value'sB', Value'C'},
-  [opcodes.OP_MMBINK]     = OpCodeArg{R'A', K'B',      Value'C'},
+  OP_MMBIN      = OpCodeArg{R'A', R'B',      Value'C'},
+  OP_MMBINI     = OpCodeArg{R'A', Value'sB', Value'C'},
+  OP_MMBINK     = OpCodeArg{R'A', K'B',      Value'C'},
 
-  [opcodes.OP_UNM]        = OpCodeArg{R'A', R'B'},
-  [opcodes.OP_BNOT]       = OpCodeArg{R'A', R'B'},
-  [opcodes.OP_NOT]        = OpCodeArg{R'A', R'B'},
-  [opcodes.OP_LEN]        = OpCodeArg{R'A', R'B'},
+  OP_UNM        = OpCodeArg{R'A', R'B'},
+  OP_BNOT       = OpCodeArg{R'A', R'B'},
+  OP_NOT        = OpCodeArg{R'A', R'B'},
+  OP_LEN        = OpCodeArg{R'A', R'B'},
 
-  [opcodes.OP_CONCAT]     = OpCodeArg{R'A', Value'B'},
+  OP_CONCAT     = OpCodeArg{R'A', Value'B'},
 
-  [opcodes.OP_CLOSE]      = OpCodeArg{R'A'},
-  [opcodes.OP_TBC]        = OpCodeArg{R'A'},
-  [opcodes.OP_JMP]        = OpCodeArg{Value'sJ'},
-  [opcodes.OP_EQ]         = OpCodeArg{R'A', R'B', Value'k'},
-  [opcodes.OP_LT]         = OpCodeArg{R'A', R'B', Value'k'},
-  [opcodes.OP_LE]         = OpCodeArg{R'A', R'B', Value'k'},
+  OP_CLOSE      = OpCodeArg{R'A'},
+  OP_TBC        = OpCodeArg{R'A'},
+  OP_JMP        = OpCodeArg{Value'sJ'},
+  OP_EQ         = OpCodeArg{R'A', R'B', Value'k'},
+  OP_LT         = OpCodeArg{R'A', R'B', Value'k'},
+  OP_LE         = OpCodeArg{R'A', R'B', Value'k'},
 
-  [opcodes.OP_EQK]        = OpCodeArg{R'A', K'B', Value'k'},
-  [opcodes.OP_EQI]        = OpCodeArg{R'A', Value'sB', Value'k'},
-  [opcodes.OP_LTI]        = OpCodeArg{R'A', Value'sB', Value'k'},
-  [opcodes.OP_LEI]        = OpCodeArg{R'A', Value'sB', Value'k'},
-  [opcodes.OP_GTI]        = OpCodeArg{R'A', Value'sB', Value'k'},
-  [opcodes.OP_GEI]        = OpCodeArg{R'A', Value'sB', Value'k'},
+  OP_EQK        = OpCodeArg{R'A', K'B', Value'k'},
+  OP_EQI        = OpCodeArg{R'A', Value'sB', Value'k'},
+  OP_LTI        = OpCodeArg{R'A', Value'sB', Value'k'},
+  OP_LEI        = OpCodeArg{R'A', Value'sB', Value'k'},
+  OP_GTI        = OpCodeArg{R'A', Value'sB', Value'k'},
+  OP_GEI        = OpCodeArg{R'A', Value'sB', Value'k'},
 
-  [opcodes.OP_TEST]       = OpCodeArg{R'A', Value'k'},
-  [opcodes.OP_TESTSET]    = OpCodeArg{R'A', R'B', Value'k'},
+  OP_TEST       = OpCodeArg{R'A', Value'k'},
+  OP_TESTSET    = OpCodeArg{R'A', R'B', Value'k'},
 
-  [opcodes.OP_CALL]       = OpCodeArg{R'A', Value'B', Value'C'},
-  [opcodes.OP_TAILCALL]   = OpCodeArg{R'A', Value'B'},
+  OP_CALL       = OpCodeArg{R'A', Value'B', Value'C'},
+  OP_TAILCALL   = OpCodeArg{R'A', Value'B'},
 
-  [opcodes.OP_RETURN]     = OpCodeArg{R'A', Value'B'},
-  [opcodes.OP_RETURN0]    = OpCodeArg{R'A'},
-  [opcodes.OP_RETURN1]    = OpCodeArg{R'A'},
+  OP_RETURN     = OpCodeArg{R'A', Value'B'},
+  OP_RETURN0    = OpCodeArg{R'A'},
+  OP_RETURN1    = OpCodeArg{R'A'},
 
-  [opcodes.OP_FORLOOP]    = OpCodeArg{R'A', Value'Bx'},
-  [opcodes.OP_FORPREP]    = OpCodeArg{R'A', Value'Bx'},
+  OP_FORLOOP    = OpCodeArg{R'A', Value'Bx'},
+  OP_FORPREP    = OpCodeArg{R'A', Value'Bx'},
 
-  [opcodes.OP_TFORPREP]   = OpCodeArg{R'A', Value'Bx'},
-  [opcodes.OP_TFORCALL]   = OpCodeArg{R'A', Value'C'},
-  [opcodes.OP_TFORLOOP]   = OpCodeArg{R'A', Value'B'},
+  OP_TFORPREP   = OpCodeArg{R'A', Value'Bx'},
+  OP_TFORCALL   = OpCodeArg{R'A', Value'C'},
+  OP_TFORLOOP   = OpCodeArg{R'A', Value'Bx'},
 
-  [opcodes.OP_SETLIST]    = OpCodeArg{R'A', Value'vB', Value'vC'},
+  OP_SETLIST    = OpCodeArg{R'A', Value'B', Value'C', Value'k'},
 
-  [opcodes.OP_CLOSURE]    = OpCodeArg{R'A', KPROTO'Bx'},
+  OP_CLOSURE    = OpCodeArg{R'A', KPROTO'Bx'},
 
-  [opcodes.OP_VARARG]     = OpCodeArg{R'A', Value'C'},
+  OP_VARARG     = OpCodeArg{R'A', Value'C'},
 
-  [opcodes.OP_VARARGPREP] = OpCodeArg{R'A'},
+  OP_VARARGPREP = OpCodeArg{R'A'},
 
-  [opcodes.OP_EXTRAARG]   = OpCodeArg{Value'Ax'},
+  OP_EXTRAARG   = OpCodeArg{Value'Ax'},
 }
 
 --- Extract a bitfield from a 32-bit instruction.
@@ -271,7 +272,7 @@ end
 -- iAx   |                      Ax(25)                     |   Op(7)     |
 -- isJ   |                      sJ (signed)(25)            |   Op(7)     |
 
-local instruction_metatable = {
+local instruction_fields = {
   i   = extract_bits(0,              7),
   A   = extract_bits(7,              8),
   k   = extract_bits(7 + 8,          1),
@@ -287,34 +288,56 @@ local instruction_metatable = {
   sBx = extract_bits(7 + 8,         17, true),
   Ax  = extract_bits(7,             25),
   sJ  = extract_bits(7,             25, true),
-
-  --- Convert the instruction to a human-readable string.
-  -- Shows the opcode name, argument values, and a hex dump with
-  -- resolved argument names.
-  -- @return formatted instruction string
-  __tostring = function(self)
-    local i = self:i()
-    local op = opcodes[i]
-    local args = opcode_args[op]
-    local instruction_string = string.format(
-      'Instruction{i=%s%s},', op.name, args:repr(self))
-    return string.format(
-      '%-50s\t--[[0x%08X%s]]',
-      instruction_string, self._bytecode,
-      args:str(self))
-  end,
 }
 
-instruction_metatable.__index = instruction_metatable
+--- Builds an Instruction constructor for one opcode numbering.
+-- @param opcodes the version's opcode enum
+-- @param overrides opcode name to field descriptors, for the opcodes the
+--   version adds to Lua 5.4's or encodes differently
+-- @return a function (bytecode, proto) -> Instruction object
+function make_instruction_type(opcodes, overrides)
+  local opcode_args = {}
+  for name, args in pairs(lua54_opcode_args) do opcode_args[name] = args end
+  for name, args in pairs(overrides) do opcode_args[name] = args end
+
+  local instruction_metatable = {
+    --- Convert the instruction to a human-readable string.
+    -- Shows the opcode name, argument values, and a hex dump with
+    -- resolved argument names.
+    -- @return formatted instruction string
+    __tostring = function(self)
+      local op = opcodes[self:i()]
+      local args = opcode_args[op.name]
+      local instruction_string = string.format(
+        'Instruction{i=%s%s},', op.name, args:repr(self))
+      return string.format(
+        '%-50s\t--[[0x%08X%s]]',
+        instruction_string, self._bytecode,
+        args:str(self))
+    end,
+  }
+  for name, field in pairs(instruction_fields) do
+    instruction_metatable[name] = field
+  end
+  instruction_metatable.__index = instruction_metatable
+
+  return function(bytecode, proto)
+    return setmetatable(
+      {_bytecode = bytecode, _proto = proto},
+      instruction_metatable)
+  end
+end
+
+--- The field descriptor constructors, for a version's overrides.
+descriptors = {
+  R = R, K = K, RK = RK, UpValue = UpValue, Value = Value,
+  KPROTO = KPROTO, OpCodeArg = OpCodeArg,
+}
 
 --- Create a new Instruction from a 32-bit bytecode word.
 -- @param bytecode the raw 32-bit instruction value
 -- @param proto the function prototype containing constants and upvalue names
 -- @return a new Instruction object with field accessor methods
-function Instruction(bytecode, proto)
-  return setmetatable(
-    {_bytecode = bytecode, _proto=proto},
-    instruction_metatable)
-end
+Instruction = make_instruction_type(opcodes, {})
 
 return _M

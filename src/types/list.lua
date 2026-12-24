@@ -1,6 +1,7 @@
 -- Copyright 2024 Alexander Ames <Alexander.Ames@gmail.com>
 
 local class = require 'llx.class' . class
+local compat = require 'llx.compat'
 local environment = require 'llx.environment'
 local is_callable = require 'llx.core' . is_callable
 local String = require 'llx.types.string' . String
@@ -21,7 +22,7 @@ List = class 'List' : extends(Table) {
     end
     local list = {}
     if iterable then
-      for i, v in ipairs(iterable) do
+      for i, v in compat.ipairs(iterable) do
         list[i] = v
       end
     end
@@ -29,7 +30,7 @@ List = class 'List' : extends(Table) {
   end,
 
   extend = function(self, other)
-    for i, v in ipairs(other) do
+    for i, v in compat.ipairs(other) do
       self:insert(v)
     end
   end,
@@ -70,11 +71,11 @@ List = class 'List' : extends(Table) {
   end,
 
   __eq = function(self, other)
-    if #self ~= #other then
+    if #self ~= compat.len(other) then
       return false
     end
     for i, v in ipairs(self) do
-      if v ~= other[i] then
+      if not compat.equals(v, other[i]) then
         return false
       end
     end
@@ -91,12 +92,12 @@ List = class 'List' : extends(Table) {
   end,
 
   __lt = function(self, other)
-    local len = math.min(#self, #other)
+    local len = math.min(#self, compat.len(other))
     for i = 1, len do
       if self[i] < other[i] then return true end
       if other[i] < self[i] then return false end
     end
-    return #self < #other
+    return #self < compat.len(other)
   end,
 
   __le = function(self, other)
@@ -121,7 +122,7 @@ List = class 'List' : extends(Table) {
       return rawget(self, index)
     elseif index_type == 'table' then
       local results = List{}
-      for i, v in ipairs(index) do
+      for i, v in compat.ipairs(index) do
         results[i] = self[v]
       end
       return results
@@ -132,10 +133,11 @@ List = class 'List' : extends(Table) {
 
   __concat = function(self, other)
     local result = List{}
-    for i=1, #self do
+    -- Either operand may be the List: `tuple .. list` arrives here too.
+    for i=1, compat.len(self) do
       result:insert(self[i])
     end
-    for i=1, #other do
+    for i=1, compat.len(other) do
       result:insert(other[i])
     end
     return result
@@ -299,7 +301,7 @@ List = class 'List' : extends(Table) {
   -- Zip: Combine this list with another list into pairs
   zip = function(self, other)
     local result = List{}
-    local min_len = math.min(#self, #other)
+    local min_len = math.min(#self, compat.len(other))
 
     for i = 1, min_len do
       result:insert({self[i], other[i]})
@@ -313,7 +315,7 @@ List = class 'List' : extends(Table) {
     local result = List{}
     for _, v in ipairs(self) do
       if type(v) == 'table' then
-        for _, inner_v in ipairs(v) do
+        for _, inner_v in compat.ipairs(v) do
           result:insert(inner_v)
         end
       else

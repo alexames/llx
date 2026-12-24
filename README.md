@@ -724,7 +724,7 @@ describe('parser', function()
     local log = Mock()
     p:set_logger(log)
     p:parse('1')
-    expect(#log.calls).to.be_equal_to(1)
+    expect(log:mock_get_call_count()).to.be_equal_to(1)
   end)
 end)
 
@@ -754,8 +754,9 @@ Lua 5.5. Useful for tooling, decompilation, instrumentation.
 ```lua
 local bc = require 'llx.bytecode'
 local chunk = string.dump(my_function)
-local proto = bc.lua54.bcode.read(chunk)
--- inspect proto.instructions, proto.constants, proto.protos, ...
+local proto, meta = bc.read_bytes(chunk)  -- the running version's format
+-- inspect proto.code, proto.k (constants), proto.p (nested prototypes), ...
+-- bc.lua54.read_bytes and bc.lua55.read_bytes read one specific format.
 ```
 
 ### Module environment isolation
@@ -1011,7 +1012,11 @@ What a Lua before 5.3 cannot do, llx cannot do there either:
 - **`__len` and `__pairs`** on tables are ignored by Lua 5.1 and by a
   LuaJIT built without `LUAJIT_ENABLE_LUA52COMPAT`: `#deque` and
   `pairs(set)` see the raw table there. `compat.len` and `compat.pairs`
-  honour the metamethods on every version.
+  honour the metamethods on every version, and so does every llx function
+  that takes a sequence (`mathx.mean(tuple)`, `List(tuple)`, ...).
+- **`==` between different types**: Lua 5.1, 5.2 and LuaJIT consult `__eq`
+  only when both operands share it, so `Tuple{1} == {1}` is false there and
+  true from 5.3 on. `compat.equals` gives the 5.3 answer everywhere.
 - **Module environments** on Lua 5.1 and LuaJIT are installed with
   `setfenv`, so `local _ENV, _M = environment.create_module_environment()`
   must be at the top level of the module's chunk, where it always is.
@@ -1028,10 +1033,9 @@ Further version notes:
   running it (verified on 5.3, 5.4, and 5.5). But there is no reader for the
   Lua 5.3 chunk format, so on 5.3 you can read externally-supplied 5.4/5.5
   chunks but not the running interpreter's own `string.dump` output.
-- `llx.bytecode.lua55` was written against a pre-release Lua 5.5 chunk format
-  and does not yet parse chunks emitted by the final Lua 5.5.0 release. In
-  practice this means the "dump a function and inspect it" workflow is fully
-  supported only on Lua 5.4.
+- `llx.bytecode.lua55` reads the chunk format of the Lua 5.5.0 release. It
+  recognises chunks from the 5.5 pre-releases too, but does not read all of
+  the larger ones.
 
 Every non-bytecode module works across all supported versions, within
 the limits above.

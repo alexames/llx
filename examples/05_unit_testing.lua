@@ -47,20 +47,20 @@ describe('mocks', function()
     local m = unit.Mock()
     m('first')
     m('second', 42)
-    expect(#m.calls).to.be_equal_to(2)
-    expect(m.calls[2][1]).to.be_equal_to('second')
+    expect(m:mock_get_call_count()).to.be_equal_to(2)
+    expect(m:mock_get_call(2).args[1]).to.be_equal_to('second')
   end)
 
   it('spy_on tracks an existing method without replacing it', function()
     local obj = {greet = function(self, name) return 'hi ' .. name end}
     local spy = unit.spy_on(obj, 'greet')
     obj:greet('Alice')
-    expect(#spy.calls).to.be_equal_to(1)
+    expect(spy:mock_get_call_count()).to.be_equal_to(1)
     unit.restore_all_spies()
   end)
 end)
 
 -- Run the tests if this file is executed directly.
 if llx.main_file() then
-  os.exit(unit.run_unit_tests() == 0)
+  os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end

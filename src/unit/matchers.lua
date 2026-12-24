@@ -216,7 +216,7 @@ local function listwise(predicate_generator, expected)
     local result = true
     local msg
     local act_list, exp_list = {}, {}
-    local largest_len = math.max(#actual, #expected)
+    local largest_len = math.max(compat.len(actual), compat.len(expected))
     for i=1, largest_len do
       local predicate = predicate_generator(expected[i])
       local local_result = predicate(actual[i])
@@ -418,13 +418,13 @@ local function has_length(n)
   return function(actual)
     local actual_type = type(actual)
     local has_len = (actual_type == 'string'
-      or actual_type == 'table') and #actual == n
+      or actual_type == 'table') and compat.len(actual) == n
     return {
       pass = has_len,
       actual = tostring(actual) .. ' (length: '
         .. ((actual_type == 'string'
           or actual_type == 'table')
-          and tostring(#actual) or 'N/A')
+          and tostring(compat.len(actual)) or 'N/A')
         .. ')',
       positive_message = 'have length',
       negative_message = 'not have length',
