@@ -15,7 +15,6 @@ for name, value in pairs(portable) do
   M[name] = value
 end
 
-local debug_library = portable.debug_library
 local raw_getmetatable = portable.raw_getmetatable
 local optional_global = portable.optional_global
 local load_function = optional_global(function() return load end)
@@ -85,14 +84,13 @@ if not loadfile_function then M.loadfile = nil end
 --
 -- Only a chunk's main function is changed: a function that merely
 -- calls an environment constructor to inspect the result keeps its own
--- environment. Without the debug library every caller is changed.
+-- environment. Without debug.getinfo every caller is changed.
 -- @param env The environment table.
 -- @param level The function to change, counted as for error(): 1 is
 --   the function that calls install_environment.
 function M.install_environment(env, level)
-  local info = debug_library and debug_library.getinfo
-      and debug_library.getinfo(level + 1, 'S')
-  if info == nil or info.what == 'main' then
+  local _, what = portable.frame_source(level + 1)
+  if what == nil or what == 'main' then
     setfenv(level + 1, env)
   end
 end

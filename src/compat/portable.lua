@@ -52,6 +52,31 @@ local debug_library = M.optional_global(function() return debug end)
 if type(debug_library) ~= 'table' then debug_library = nil end
 M.debug_library = debug_library
 
+-- A host may keep only some of the debug library, so each function is
+-- looked for on its own.
+local getinfo = M.optional_global(function() return debug.getinfo end)
+local traceback = M.optional_global(function() return debug.traceback end)
+
+--- Where the function running at a level was defined.
+-- @param level Counted as for error(): 1 is the function that calls
+--   frame_source.
+-- @return The chunk's source and the kind of function, as
+--   debug.getinfo's `source` and `what`; nil past the last level, or
+--   where the host left debug.getinfo out.
+function M.frame_source(level)
+  local info = getinfo and getinfo(level + 1, 'S')
+  if not info then return nil end
+  return info.source, info.what
+end
+
+--- The call stack as text, as debug.traceback gives it.
+-- @param level The level to start at, counted as for error().
+-- @return The traceback, or nil where the host left debug.traceback out.
+function M.traceback(level)
+  local text = traceback and traceback('', level + 1)
+  return text or nil
+end
+
 --- The metatable of a value, read past a `__metatable` field where the
 -- debug library is available.
 --

@@ -14,13 +14,16 @@ for name, value in pairs(portable) do
   M[name] = value
 end
 
--- Raises, naming the function, when the host left the debug library out.
-local function require_debug(function_name)
-  local debug_library = portable.debug_library
-  if not debug_library then
-    error('llx.compat.' .. function_name .. ' needs the debug library', 3)
+local getinfo =
+    portable.optional_global(function() return debug.getinfo end)
+local getupvalue =
+    portable.optional_global(function() return debug.getupvalue end)
+
+-- Raises, naming the function, when the host left a debug function out.
+local function require_debug(func, debug_name, function_name)
+  if not func then
+    error('llx.compat.' .. function_name .. ' needs debug.' .. debug_name, 3)
   end
-  return debug_library
 end
 
 M.pack = table.pack
@@ -47,11 +50,12 @@ end
 --   environment_of.
 -- @return The environment table, or nil.
 function M.environment_of(level)
-  local debug_library = require_debug('environment_of')
-  local info = debug_library.getinfo(level + 1, 'f')
+  require_debug(getinfo, 'getinfo', 'environment_of')
+  require_debug(getupvalue, 'getupvalue', 'environment_of')
+  local info = getinfo(level + 1, 'f')
   local index = 1
   while true do
-    local name, value = debug_library.getupvalue(info.func, index)
+    local name, value = getupvalue(info.func, index)
     if name == nil then return nil end
     if name == '_ENV' then return value end
     index = index + 1
@@ -70,12 +74,13 @@ end
 
 --- The number of fixed parameters a function declares and whether it
 -- is variadic, as debug.getinfo(f, 'u') reports them. Raises where the
--- host left the debug library out.
+-- host left debug.getinfo out.
 -- @param func The function to inspect.
 -- @return The fixed parameter count and whether the function is
 --   variadic.
 function M.function_parameters(func)
-  local info = require_debug('function_parameters').getinfo(func, 'u')
+  require_debug(getinfo, 'getinfo', 'function_parameters')
+  local info = getinfo(func, 'u')
   return info.nparams, info.isvararg
 end
 

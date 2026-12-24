@@ -64,6 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- llx loads in a sandbox that keeps only part of the debug library, such
+  as `debug.traceback` alone.
 - LuaJIT is recognised by its version string or bytecode signature, so
   llx loads where the global table answers `{}` for a missing name.
 - `run_unit_tests` honours `describe.skip` and `describe.only`, and `only`

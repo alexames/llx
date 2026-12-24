@@ -120,6 +120,10 @@ local WORLDS = {
    options = {sandbox = true, hide_jit = true}},
   {label = 'in a sandbox without any trace of jit',
    options = {sandbox = true, hide_jit = true, hide_jit_module = true}},
+  {label = 'in a sandbox with only debug.traceback',
+   options = {sandbox = true, debug_functions = {'traceback'}}},
+  {label = 'in a sandbox with only debug.getinfo',
+   options = {sandbox = true, debug_functions = {'getinfo'}}},
   {label = 'where a missing global is an empty table',
    options = {autovivify = true}},
 }
@@ -141,6 +145,14 @@ describe('llx.compat under a locked global table', function()
       it('should load all of llx', function()
         local loaded = require_in_world(world.options, 'llx')
         expect(loaded.class).to_not.be_nil()
+      end)
+
+      it('should raise exceptions with whatever traceback there is',
+          function()
+        local loaded = require_in_world(world.options, 'llx')
+        local err = loaded.exceptions.ValueException('reason')
+        expect(type(err.traceback)).to.be_equal_to('string')
+        expect(err:message()).to.be_equal_to('ValueException: reason')
       end)
 
       it('should honour __pairs', function()
