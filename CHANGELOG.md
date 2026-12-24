@@ -67,6 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `hash` accepts whole floats beyond the 64-bit integer range on Lua
   5.3+, where it raised, and the 32-bit layers reduce operands modulo
   2^32 before calling `bit32` or `bit`.
+- `'10' * 2` and `-'10'` are arithmetic on Lua 5.4+ again, as on every
+  earlier version. llx's string `*` and unary `-` had replaced them for
+  the whole program. Strings that are not numerals still repeat and
+  reverse.
 - `llx.compat` detects LuaJIT where `_G` is a proxy over the globals, as
   a host's locked global table can make it. It read `rawget(_G, 'jit')`,
   which found nothing there, and loaded the Lua 5.1 layer, whose

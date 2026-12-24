@@ -62,6 +62,19 @@ describe('behaviour shared by every Lua version', function()
     expect(hash(2 ^ 60 + 2 ^ 20)).to.be_equal_to(hash(2 ^ 20))
   end)
 
+  it('keeps arithmetic on numeric strings', function()
+    expect('10' * 2).to.be_equal_to(20)
+    expect(2 * '10').to.be_equal_to(20)
+    expect('3' * '4').to.be_equal_to(12)
+    expect(-'10').to.be_equal_to(-10)
+  end)
+
+  it('repeats and reverses other strings', function()
+    expect('ab' * 3).to.be_equal_to('ababab')
+    expect(3 * 'ab').to.be_equal_to('ababab')
+    expect(-'abc').to.be_equal_to('cba')
+  end)
+
 end)
 
 if llx.main_file() then
