@@ -22,7 +22,9 @@ local _ENV, _M = environment.create_module_environment()
 -- if mt then print('Object has custom tostring') end
 function getmetafield(t, k)
   local metatable = compat.raw_getmetatable(t)
-  return metatable and rawget(metatable, k)
+  -- Without the debug library, a protected one can read as any value.
+  if type(metatable) ~= 'table' then return nil end
+  return rawget(metatable, k)
 end
 
 --- Checks if a value is callable.
@@ -243,7 +245,8 @@ function clone(v)
   for k, val in next, v do
     copy[k] = val
   end
-  setmetatable(copy, compat.raw_getmetatable(v))
+  local metatable = compat.raw_getmetatable(v)
+  if type(metatable) == 'table' then setmetatable(copy, metatable) end
   local __clone = getmetafield(v, '__clone')
   if __clone then __clone(v, copy) end
   return copy

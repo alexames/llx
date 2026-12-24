@@ -140,7 +140,7 @@ function Table:deepcopy(destination)
 
     -- Preserve metatable so typed objects retain their type after deep copy.
     local mt = compat.raw_getmetatable(src)
-    if mt then
+    if type(mt) == 'table' then
       setmetatable(dst, mt)
     end
 

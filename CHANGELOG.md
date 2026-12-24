@@ -69,6 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Without the debug library, `repr`, `hash`, `is_callable`, `clone`,
+  `isinstance` and others work on llx classes and instances, and no longer
+  raise on a value whose metatable is protected.
 - `tovalue` and `matchers.parse` name the missing `load` where a host
   left it out, and `compat.load` works on Lua 5.1 without `loadstring`.
 - llx loads in a sandbox that keeps only part of the debug library, such

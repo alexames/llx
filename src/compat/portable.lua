@@ -74,14 +74,40 @@ function M.traceback(level)
   return text or nil
 end
 
+-- For getmetatable's answer about a protected metatable, the metatable
+-- itself: `shown_metatables` for the objects that show the key, and
+-- `own_metatables` for the key. Weak, so that they keep no class alive.
+local shown_metatables = setmetatable({}, {__mode = 'kv'})
+local own_metatables = setmetatable({}, {__mode = 'kv'})
+
+--- Records the metatables of a class whose proxy is the `__metatable` of
+-- both, so that raw_getmetatable can answer them where the host left
+-- debug.getmetatable out. Does nothing where the host has it.
+-- @param proxy The class proxy, which getmetatable answers for an
+--   instance and for the proxy itself.
+-- @param instance_metatable The metatable of the class's instances.
+-- @param proxy_metatable The metatable of the proxy.
+function M.record_class_metatables(proxy, instance_metatable,
+                                   proxy_metatable)
+  if debug_getmetatable then return end
+  shown_metatables[proxy] = instance_metatable
+  own_metatables[proxy] = proxy_metatable
+end
+
 --- The metatable of a value, read past a `__metatable` field where the
 -- host has debug.getmetatable.
 --
--- Without it this is getmetatable, which answers the `__metatable`
--- field of a protected metatable instead.
+-- Without it, only the metatables of llx classes and their instances are
+-- read past. For any other protected metatable this answers its
+-- `__metatable` field, which need not be a table: check before indexing.
 -- @param value Any value.
 -- @return The value's metatable, or nil when it has none.
-M.raw_getmetatable = debug_getmetatable or getmetatable
+M.raw_getmetatable = debug_getmetatable or function(value)
+  local shown = getmetatable(value)
+  if shown == nil then return nil end
+  if rawequal(shown, value) then return own_metatables[value] or shown end
+  return shown_metatables[shown] or shown
+end
 
 -- Builds a bitwise operator that works four bits at a time from a
 -- 16 x 16 table of nibble results, so a 32-bit operation takes eight
