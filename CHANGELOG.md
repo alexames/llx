@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A checked `method` names the expected and actual types on a mismatch
+  and keeps nil results, and the `coroutine.wrap` decorator passes on the
+  function's return values.
 - `Proxy` can wrap `false`, and `Proxy(t)[1]` reads `t[1]`.
 - `StringView` methods see only the view: `upper`, `sub`, `rep`, `match`,
   `gsub` and others ran on the whole underlying string.

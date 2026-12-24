@@ -263,6 +263,23 @@ describe('type_check_decorator', function()
   end)
 end)
 
+describe('type_check_decorator reports', function()
+  it('the types of a mismatch', function()
+    local f = type_check_decorator(function() end, {args = {Integer}})
+    local ok, err = pcall(f, 'x')
+    expect(ok).to.be_false()
+    expect(llx.isinstance(
+      err, llx.exceptions.InvalidArgumentTypeException)).to.be_true()
+    expect(tostring(err)).to.contain('Integer expected, got String')
+  end)
+
+  it('every return value', function()
+    local f = type_check_decorator(
+      function() return nil, 2, nil end, {args = {}})
+    expect(select('#', f())).to.be_equal_to(3)
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
