@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `split('')` raises and `count('')` returns, where both hung;
+  `truncate` never returns more than the maximum length; and `template`
+  accepts names with underscores.
 - `Integer(3.7)` and `Float(3)` convert their argument rather than raising.
 - Comparing a `Counter`, `DefaultDict`, `Deque`, `Heap` or `Path` with a
   plain table answers false on Lua 5.3+, where it raised.

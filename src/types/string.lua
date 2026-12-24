@@ -86,7 +86,7 @@ end
 
 --- Splits a string by a plain-text delimiter.
 -- Returns a list of substrings. When no delimiter is given, splits on
--- whitespace and discards empty parts.
+-- whitespace and discards empty parts. An empty delimiter raises.
 -- @param delim Delimiter string (default: whitespace)
 -- @return A List of substrings
 -- @usage
@@ -101,6 +101,7 @@ function String:split(delim)
     end
     return result
   end
+  if delim == '' then error('split: empty delimiter', 2) end
   local result = List{}
   local pattern = escape_pattern(delim)
   local pos = 1
@@ -229,9 +230,11 @@ function String:lines()
 end
 
 --- Counts non-overlapping occurrences of a plain-text substring.
+-- The empty string occurs before, between and after the characters.
 -- @param sub The substring to count
 -- @return The number of occurrences
 function String:count(sub)
+  if sub == '' then return #self + 1 end
   local n = 0
   local pos = 1
   while true do
@@ -250,6 +253,8 @@ end
 function String:truncate(max_len, suffix)
   if #self <= max_len then return self end
   suffix = suffix or '...'
+  -- No room for the suffix: cut the text alone.
+  if max_len < #suffix then return self:sub(1, math.max(max_len, 0)) end
   return self:sub(1, max_len - #suffix) .. suffix
 end
 
@@ -327,7 +332,7 @@ end
 -- @param vars Table mapping names to values
 -- @return The interpolated string
 function String:template(vars)
-  return (self:gsub('%$%{(%w+)%}', function(key)
+  return (self:gsub('%$%{([%w_]+)%}', function(key)
     local v = vars[key]
     if v ~= nil then return tostring(v) end
   end))

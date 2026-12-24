@@ -396,6 +396,29 @@ describe('string utilities', function()
   end)
 end)
 
+describe('string edge cases', function()
+  it('split raises on an empty delimiter', function()
+    local ok, err = pcall(string.split, 'abc', '')
+    expect(ok).to.be_false()
+    expect(err).to.contain('empty delimiter')
+  end)
+
+  it('count of the empty string', function()
+    expect(('abc'):count('')).to.be_equal_to(4)
+  end)
+
+  it('truncate never exceeds the length', function()
+    expect(('abcdef'):truncate(2)).to.be_equal_to('ab')
+    expect(('abcdef'):truncate(3)).to.be_equal_to('...')
+    expect(('abcdef'):truncate(-1)).to.be_equal_to('')
+  end)
+
+  it('template accepts underscores in names', function()
+    expect(('${first_name}!'):template{first_name = 'Ada'})
+      .to.be_equal_to('Ada!')
+  end)
+end)
+
 if llx.main_file() then
   os.exit(unit.run_unit_tests() == 0 and 0 or 1)
 end
