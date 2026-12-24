@@ -77,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `pretty.format` and `table.concat` treat a class instance with no
   `__tostring` alike on every version.
 - `namedtuple == plain_table` no longer raises on Lua 5.3+.
+- A `Mock` returns every value it was given, including nils.
 - `llx.compat` detects LuaJIT where `_G` is a proxy over the globals, as
   a host's locked global table can make it. It read `rawget(_G, 'jit')`,
   which found nothing there, and loaded the Lua 5.1 layer, whose

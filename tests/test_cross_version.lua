@@ -98,6 +98,13 @@ describe('behaviour shared by every Lua version', function()
     expect(pcall(Table.concat, {point}, ',')).to.be_false()
   end)
 
+  it('returns every value of a mock, nils included', function()
+    local mock = Mock()
+    mock:mock_return_value(nil, nil, 3, nil)
+    expect(select('#', mock())).to.be_equal_to(4)
+    mock:mock_implementation(function() return nil, 'err', nil end)
+    expect(select('#', mock())).to.be_equal_to(3)
+  end)
 end)
 
 if llx.main_file() then
