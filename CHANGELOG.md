@@ -56,6 +56,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Metamethods are inherited past one generation, are taken from the first
+  base that has one rather than the last, and reach existing subclasses
+  when added later. A class that inherits a custom `__index` finds its
+  own methods first.
+- A class definition may have numeric keys, and `isinstance` accepts a
+  value whose `__metatable` is not a table.
 - `llx.bytecode.lua55` reads chunks from the Lua 5.5.0 release: its
   header, string sizes, integer constants, absolute line info and opcode
   numbering. The `lua54` reader decodes `OP_NEWTABLE`, `OP_SETLIST` and
